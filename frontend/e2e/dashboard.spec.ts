@@ -1,5 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function expectNoHorizontalScroll(page: Page) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }))
+  expect(scrollWidth).toBe(clientWidth)
+}
 
 for (const width of [360, 1280]) {
   test('dashboard and lesson at ' + width, async ({ page }) => {
@@ -19,7 +27,7 @@ for (const width of [360, 1280]) {
     for (const language of ['EN', 'RU']) {
       await page.getByRole('button', { name: language, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('lang', language.toLowerCase())
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      await expectNoHorizontalScroll(page)
     }
     await checkContrast()
     await page.getByText('Продолжить занятие').click()
@@ -28,11 +36,60 @@ for (const width of [360, 1280]) {
     const toggle = page.getByRole('button', { name: 'Память курса' })
     if (width < 960) await toggle.click()
     await expect(page.locator('.memory')).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expectNoHorizontalScroll(page)
     await toggle.click()
     await expect(page.locator('.memory')).toBeHidden()
     await page.getByText('Разговорная практика').click()
     await expect(page.locator('.chat h2')).toHaveText('Разговорная практика')
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expectNoHorizontalScroll(page)
   })
 }
+
+test('tablet opens a conversation from Today and resumes it in English after reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  const grammar = page.getByRole('link', { name: /Grammar/ })
+  await expect(grammar).toBeVisible()
+  await expectNoHorizontalScroll(page)
+  await grammar.click()
+  await expect(page.locator('.chat h2')).toHaveText('Grammar')
+  await expectNoHorizontalScroll(page)
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Today' }).click()
+  const resume = page.getByRole('link', { name: 'Continue lesson' })
+  await expect(resume).toBeVisible()
+  await page.reload()
+  await resume.click()
+  await expect(page.locator('.chat h2')).toHaveText('Grammar')
+  await expect(page.getByRole('textbox', { name: 'Write a message…' })).toBeEditable()
+})
+
+test('course cover persists on Today and Courses, with shortcuts to the right assignment', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const title = await page.locator('.hero h2').innerText()
+  const cover = page.getByRole('button', { name: 'Сменить обложку курса' })
+  const image = () =>
+    page.locator('.hero').evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
+  const original = await image()
+  await cover.click()
+  const changed = await image()
+  expect(changed).not.toBe(original)
+  await page.reload()
+  expect(await image()).toBe(changed)
+  await page.getByRole('link', { name: 'Все курсы' }).click()
+  const course = page
+    .locator('.courseCard')
+    .filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  await expect(course.locator('.coverArt')).toHaveCSS('background-image', changed)
+  await course.getByRole('link', { name: 'Разговорная практика' }).click()
+  await expect(page.locator('.chat h2')).toHaveText('Разговорная практика')
+  await page.getByRole('link', { name: 'Сегодня' }).click()
+  await expect(page.locator('.hero .eyebrow')).toContainText('Разговорная практика')
+  await cover.click()
+  expect(await image()).toBe(original)
+})

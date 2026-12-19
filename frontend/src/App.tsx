@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, ArrowUpRight, CalendarDays, LibraryBig, Plus, Sun, X } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Bookmark,
+  CalendarDays,
+  Images,
+  LibraryBig,
+  Plus,
+  Sun,
+  X,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { kinds, request, type Course, type Conversation, type Kind } from './api'
 import { Badge, Failure } from './shared'
@@ -9,10 +19,10 @@ import Workspace from './Workspace'
 export function Header({ today }: { today: boolean }) {
   const { t, i18n } = useTranslation()
   return (
-    <header>
+    <header className="topbar">
       <div className="shell">
         <a className="brand" href="#/">
-          <img src="/mark.svg" width="36" alt="" />
+          <img src="/mark.svg" width="42" alt="" />
           EasyLearn
         </a>
         <nav>
@@ -41,32 +51,48 @@ export function Header({ today }: { today: boolean }) {
   )
 }
 
+function coverFor(courseId: string) {
+  return localStorage.getItem('cover/' + courseId) === 'lake' ? 'lake' : 'london'
+}
+
 function Today({ course, kind, threads }: { course: Course; kind: Kind; threads: Conversation[] }) {
   const { t, i18n } = useTranslation()
   const date = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', month: 'long', day: 'numeric' })
-  const task = threads.find((x) => x.kind === kind)?.lastTask
+  const taskFor = (branch: Kind) => threads.find((thread) => thread.kind === branch)?.lastTask
+  const [cover, setCover] = useState(() => coverFor(course.id))
+  const switchCover = () => {
+    const next = cover === 'lake' ? 'london' : 'lake'
+    localStorage.setItem('cover/' + course.id, next)
+    setCover(next)
+  }
   return (
     <>
       <div className="section">
         <h1>{t('today')}</h1>
         <span className="date">
           <CalendarDays size={18} />
-          {date.format(new Date())}
+          <span>{date.format(new Date())}</span>
         </span>
       </div>
-      <article className="hero">
-        <div>
+      <article className={'hero ' + cover}>
+        <div className="heroText">
           <div className="eyebrow">
-            <span className="dot" />
-            {t('current')}
+            <Bookmark size={16} fill="currentColor" />
+            <span className="courseLabel">{t('current')} ·</span>
+            {t(kind)}
           </div>
-          <h2>{course.title}</h2>
-          <p className="line-clamp-3">{task || t(kind + 'Hint')}</p>
+          <h2 className="line-clamp-2" title={course.title}>
+            {course.title}
+          </h2>
+          <p className="line-clamp-3">{taskFor(kind) || t(kind + 'Hint')}</p>
           <a className="primary" href={'#/courses/' + course.id + '/' + kind}>
             {t('next')}
             <ArrowRight size={19} />
           </a>
         </div>
+        <button className="coverButton" aria-label={t('cover')} title={t('cover')} onClick={switchCover}>
+          <Images size={19} />
+        </button>
       </article>
       <div className="section">
         <h2>{t('threads')}</h2>
@@ -77,13 +103,21 @@ function Today({ course, kind, threads }: { course: Course; kind: Kind; threads:
       </div>
       <div className="cards">
         {kinds.map((k) => (
-          <a className="card" key={k} href={'#/courses/' + course.id + '/' + k}>
-            <div className="flex items-center justify-between">
-              <Badge kind={k} />
-              <ArrowUpRight size={21} />
+          <a className={'card threadCard ' + k} key={k} href={'#/courses/' + course.id + '/' + k}>
+            <img className="spot" src={'/' + k + '.svg'} alt="" width="90" height="68" />
+            <span className="jump">
+              <ArrowUpRight size={20} />
+            </span>
+            <div className="threadCopy">
+              <h3>{t(k)}</h3>
+              <p className="line-clamp-2">{k === kind ? t(k + 'Hint') : taskFor(k) || t(k + 'Hint')}</p>
             </div>
-            <h3>{t(k)}</h3>
-            <p>{t(k + 'Hint')}</p>
+            {k === kind && (
+              <span className="current">
+                <span />
+                {t('active')}
+              </span>
+            )}
           </a>
         ))}
       </div>
@@ -112,17 +146,28 @@ function Courses({ courses }: { courses: Course[] }) {
           {t('new')}
         </button>
       </div>
-      <div className="cards">
+      <div className="library">
         {courses.map((course) => (
-          <a key={course.id} className="card" href={'#/courses/' + course.id + '/lesson'}>
-            <div className="eyebrow">
-              {t(course.studyLanguage)} <ArrowUpRight size={19} />
+          <article key={course.id} className="card courseCard">
+            <div className={'coverArt ' + coverFor(course.id)} />
+            <div className="courseCopy">
+              <div className="eyebrow">{t(course.studyLanguage)}</div>
+              <h2>
+                <a href={'#/courses/' + course.id + '/lesson'}>{course.title}</a>
+              </h2>
+              <p>
+                {t('explain')} · {t(course.explanationLanguage)}
+              </p>
+              <div className="shortcuts">
+                {kinds.map((k) => (
+                  <a key={k} href={'#/courses/' + course.id + '/' + k}>
+                    <Badge kind={k} />
+                    {t(k)}
+                  </a>
+                ))}
+              </div>
             </div>
-            <h3>{course.title}</h3>
-            <p>
-              {t('explain')} · {t(course.explanationLanguage)}
-            </p>
-          </a>
+          </article>
         ))}
       </div>
       <dialog ref={dialog} aria-labelledby="create">
@@ -212,7 +257,7 @@ export default function App() {
         ) : threads.isError ? (
           <Failure error={threads.error} retry={threads.refetch} />
         ) : today ? (
-          <Today course={course} kind={kind} threads={threads.data} />
+          <Today key={course.id} course={course} kind={kind} threads={threads.data} />
         ) : active ? (
           <Workspace key={course.id} course={course} active={active} />
         ) : (

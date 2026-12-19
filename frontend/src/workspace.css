@@ -1,0 +1,280 @@
+main.shell:has(.lessonPage) { padding-bottom: 28px }
+.lessonPage {
+  --side: clamp(14px, 1.8vw, 24px);
+  display: grid;
+  grid-template-rows: auto minmax(390px, 1fr);
+  gap: 24px;
+  height: clamp(570px, 100dvh - 146px, 880px);
+}
+.courseBar, .courseBar a, .courseBar .tool, .memoryTitle, .memoryTitle button,
+.workspace .threads a, .chatTitle, .history strong, .memoryFields [role=status] {
+  display: flex;
+  align-items: center;
+}
+.courseBar { gap: 16px; margin: 0 }
+.courseBar h1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+}
+.courseBar a, .courseBar .tool {
+  justify-content: center;
+  background: var(--paper);
+  min-height: 42px;
+  min-width: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.courseBar .tool {
+  margin-left: auto;
+  flex: none;
+  gap: 10px;
+  padding: 0 15px;
+  font-size: .9rem;
+}
+.courseBar .tool[aria-expanded=true] { background: #e2e8de; border-color: #b6c8bc }
+.courseBar .notebookIcon { display: none }
+
+.workspace, .workspace.expanded {
+  display: grid;
+  gap: 0;
+  align-items: stretch;
+  grid-template-columns: minmax(208px, 21%) minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 5px 16px rgb(65 49 17 / 5%);
+}
+.workspace.expanded {
+  grid-template-columns: minmax(208px, 21%) minmax(0, 1fr) minmax(244px, 25.5%);
+}
+.workspace > * { min-height: 0; min-width: 0; border-radius: 0; border: 0; padding: 0 }
+.workspace .threads {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 0 0;
+  background: #f7f5eb;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.threads h2 {
+  margin: 0 var(--side) 22px;
+  color: var(--muted);
+  font: 800 .78rem/1.5 'Manrope Variable', sans-serif;
+  letter-spacing: .095em;
+  text-transform: uppercase;
+}
+.workspace .threads a {
+  margin: 0 10px 6px;
+  padding: 12px 10px;
+  gap: 10px;
+  border-radius: 12px;
+  font-size: .92rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.workspace .threads a[aria-current] { color: var(--accent); background: #e0e9df }
+.workspace .threads a[aria-current] .badge { background: var(--paper) }
+.postcard { width: 100%; margin-top: auto; flex-shrink: 0 }
+
+.workspace .chat {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: auto minmax(0,1fr) auto;
+  padding: 0 var(--side) var(--side);
+  gap: 0;
+  background: #fffdf8;
+}
+.chatTitle {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.chatTitle h2 { font-size: clamp(1.25rem, 2vw, 1.55rem) }
+.chatTitle span {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: #854022;
+  background: #f8eadd;
+  font-size: .8rem;
+  font-weight: 650;
+}
+.chat .history {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 4px 24px 0;
+  scrollbar-width: thin;
+}
+.history .under { margin: 6px; font-size: .88rem }
+.chat .history article { flex: none; max-width: min(94%, 60ch); font-size: 1rem }
+.history p { white-space: pre-wrap; color: inherit; line-height: 1.6 }
+.history strong { gap: 7px; font-size: .84rem; margin-bottom: 4px; font-weight: 760 }
+.history .demo { align-self: flex-start }
+.history .demo strong { color: #9c4326 }
+.history .user {
+  align-self: flex-end;
+  padding: 12px 18px 14px;
+  border-radius: 17px 17px 4px 17px;
+  color: #fffdf5;
+  background: var(--accent);
+}
+.history .user strong { color: #d3e6db; margin-bottom: 1px }
+.emptyChat { margin: auto; text-align: center; padding: 10px 0 }
+.emptyChat svg { margin: 0 auto 15px; color: #aa4927 }
+.emptyChat h3 { font-size: 1.2rem; margin-bottom: 8px }
+.emptyChat p { color: var(--muted); font-size: .95rem }
+
+.chat .composer {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  background: white;
+  border: 1px solid #94a69e;
+  border-radius: 17px;
+  box-shadow: 0 3px 7px #1f494509;
+}
+.chat .composer:has(textarea:focus) { outline: 2px solid var(--accent); outline-offset: 1px }
+.chat .composer [role=alert] { grid-column: 1 / -1; color: #91361d; font-size: .92rem }
+.chat .composer textarea {
+  margin: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  padding: 10px 0;
+  resize: none;
+  field-sizing: content;
+  line-height: 1.5;
+  max-height: min(150px, 22dvh);
+  min-height: 44px;
+}
+.composer textarea::placeholder { color: #62706c; opacity: 1 }
+.chat .composer .primary { padding: 0 12px; min-height: 44px; border-radius: 12px }
+.chat .composer .primary:disabled { opacity: 1; background: #dbe5dd; color: #42625a }
+
+.workspace .memory {
+  overflow: auto;
+  background: #fbf8ef;
+  padding: 20px var(--side);
+  border-left: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.memoryTitle { gap: 8px }
+.memoryTitle > svg { color: #a24928 }
+.memoryTitle h2 { font-size: 1.16rem }
+.memoryTitle button {
+  justify-content: center;
+  margin-left: auto;
+  margin-right: -6px;
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+}
+.workspace .memory p { margin: 6px 0 22px; font-size: .87rem }
+.memoryFields { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr) }
+.memoryFields label { font-size: .94rem; font-weight: 760 }
+.memoryFields textarea {
+  display: block;
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: repeating-linear-gradient(white 0 25px, #e1e6df 25px 26px) local;
+  background-position: 0 9px;
+  font-size: .94rem;
+  line-height: 26px;
+  color: var(--ink);
+  border: 1px solid #c1c6b8;
+  border-radius: 10px;
+  resize: vertical;
+  min-height: 72px;
+}
+.memoryFields .primary, .memoryFields [role=status] {
+  justify-content: center;
+  gap: 9px;
+  font-size: .92rem;
+  font-weight: 720;
+  min-height: 44px;
+  padding: 10px;
+}
+.memoryFields .primary:disabled, .memoryFields [role=status] {
+  opacity: 1;
+  background: #e6ebe2;
+  color: #48635a;
+  border-radius: 10px;
+}
+@media (min-width: 960px) and (max-height: 760px) {
+  .workspace .memory { padding-block: 14px }
+  .workspace .memory p { margin: 4px 0 12px }
+  .memoryFields { gap: 12px }
+  .memoryFields textarea { margin-top: 5px }
+}
+@media (hover: hover) {
+  .courseBar a:hover, .courseBar .tool:hover, .memoryTitle button:hover,
+  .workspace .threads a:not([aria-current]):hover { background: #e8e7da }
+}
+@media (max-width: 959px) {
+  .lessonPage { --side: 20px; gap: 18px }
+  .workspace, .workspace.expanded { grid-template-columns: minmax(0, 1fr) }
+  .workspace { grid-template-rows: auto minmax(0, 1fr) }
+  .workspace.expanded { grid-template-rows: minmax(0, 1fr) }
+  .workspace.expanded .threads, .workspace.expanded .chat, .threads h2, .postcard { display: none }
+  .workspace .threads {
+    flex-direction: row;
+    padding: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .workspace .threads a {
+    flex: 1;
+    justify-content: center;
+    margin: 0;
+    padding: 8px;
+    text-align: center;
+  }
+  .workspace .memory { border-left: 0 }
+  .memoryFields textarea { font-size: 1rem }
+  .memoryTitle button { width: 42px; height: 42px }
+}
+@media (max-width: 740px) {
+  main.shell:has(.lessonPage) { padding-bottom: 14px }
+  .lessonPage {
+    --side: 14px;
+    height: max(460px, 100dvh - 148px);
+    gap: 14px;
+  }
+  .courseBar { gap: 9px }
+  .courseBar h1 { font-size: 1.3rem }
+  .courseBar .tool { padding: 0 }
+  .courseBar .tool span, .courseBar .panelIcon { display: none }
+  .courseBar .notebookIcon { display: block }
+  .workspace { border-radius: 16px }
+  .workspace .threads a {
+    flex-direction: column;
+    justify-content: flex-start;
+    font-size: .8rem;
+    line-height: 1.25;
+    padding: 6px 2px;
+    gap: 4px;
+  }
+  .workspace .threads a:last-child { flex: 1.2 }
+  .workspace .threads .badge { width: 28px; height: 28px; border-radius: 8px }
+  .workspace .threads svg { width: 18px }
+  .chatTitle { padding: 13px 0; gap: 5px }
+  .chatTitle h2 { font-size: 1.1rem }
+  .chatTitle span { font-size: .75rem; padding: 3px 6px }
+  .chat .history { gap: 14px; padding: 15px 2px 15px 0 }
+  .chat .history article { max-width: 100%; font-size: .94rem }
+  .history p { line-height: 1.5 }
+  .history .user { padding: 8px 12px }
+  .chat .composer { padding: 5px 5px 5px 10px; gap: 4px; border-radius: 14px }
+  .chat .composer .primary { font-size: .85rem; border-radius: 10px }
+}

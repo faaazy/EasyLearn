@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Send } from 'lucide-react'
+import { Feather, MessageCirclePlus, Send } from 'lucide-react'
 import { request, type Conversation, type Page } from './api'
 import { Failure } from './shared'
 
@@ -87,10 +87,19 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
             {t('older')}
           </button>
         )}
-        {history.isSuccess && !messages.length && <p>{t('empty')}</p>}
+        {history.isSuccess && !messages.length && (
+          <div className="emptyChat">
+            <MessageCirclePlus size={32} />
+            <h3>{t(active.kind + 'Hint')}</h3>
+            <p>{t('empty')}</p>
+          </div>
+        )}
         {messages.map((m) => (
           <article className={m.role} key={m.id}>
-            <strong>{t(m.role === 'demo' ? 'demo' : 'you')}</strong>
+            <strong>
+              {m.role === 'demo' && <Feather size={16} />}
+              {t(m.role === 'demo' ? 'demo' : 'you')}
+            </strong>
             <p>{m.text}</p>
           </article>
         ))}
@@ -111,7 +120,7 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
         {!pending && send.error && <Failure error={send.error} />}
         <textarea
           aria-label={t('placeholder')}
-          rows={2}
+          rows={1}
           placeholder={t('placeholder')}
           maxLength={4000}
           value={pending?.text ?? draft}

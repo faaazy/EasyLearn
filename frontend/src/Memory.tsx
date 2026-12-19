@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Check, Save } from 'lucide-react'
 import { request, type Profile } from './api'
 import { Failure } from './shared'
 
@@ -24,7 +25,7 @@ export default function Memory({ courseId }: { courseId: string }) {
   if (profile.isError) return <Failure error={profile.error} retry={profile.refetch} />
   return (
     <form
-      className="grid gap-4"
+      className="memoryFields"
       onSubmit={(event) => {
         event.preventDefault()
         save.mutate()
@@ -34,7 +35,7 @@ export default function Memory({ courseId }: { courseId: string }) {
         <label key={field}>
           {t(field)}
           <textarea
-            rows={5}
+            rows={4}
             maxLength={field === 'note' ? 4000 : 2000}
             value={draft[field] ?? profile.data[field]}
             disabled={save.isPending}
@@ -45,10 +46,16 @@ export default function Memory({ courseId }: { courseId: string }) {
           />
         </label>
       ))}
-      <button className="primary" disabled={!Object.keys(draft).length || save.isPending}>
-        {t('save')}
-      </button>
-      {save.isSuccess && <span role="status">{t('saved')}</span>}
+      {save.isSuccess ? (
+        <span role="status">
+          <Check size={18} /> {t('saved')}
+        </span>
+      ) : (
+        <button className="primary" disabled={!Object.keys(draft).length || save.isPending}>
+          <Save size={17} />
+          {t('save')}
+        </button>
+      )}
       {save.error && <Failure error={save.error} />}
     </form>
   )
