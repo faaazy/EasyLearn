@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="EasyLearn.Api/EasyLearn.Api.csproj" />
+  <Project Path="EasyLearn.Tests/EasyLearn.Tests.csproj" />
+</Solution>

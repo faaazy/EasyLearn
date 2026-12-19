@@ -1,0 +1,35 @@
+name: Local learning workflow
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: docker compose up -d --wait
+      - run: dotnet build backend -c Release
+      - run: dotnet test backend -c Release --no-build
+      - working-directory: backend
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project EasyLearn.Api --configuration Release --no-build
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - run: docker build -t easylearn-api:ci backend/EasyLearn.Api
