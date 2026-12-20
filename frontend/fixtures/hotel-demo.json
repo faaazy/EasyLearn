@@ -1,0 +1,102 @@
+[
+  {
+    "id": "hotel-demo",
+    "conversation_id": "hotel-demo",
+    "title": "Заселение в отель",
+    "create_time": 1768824000,
+    "update_time": 1768824300,
+    "current_node": "task",
+    "mapping": {
+      "root": { "id": "root", "parent": null, "children": ["intro"], "message": null },
+      "intro": {
+        "id": "intro",
+        "parent": "root",
+        "children": ["greeting"],
+        "message": {
+          "id": "intro",
+          "author": { "role": "user" },
+          "content": {
+            "content_type": "text",
+            "parts": ["Давай разыграем заселение в отель. Я гость."]
+          }
+        }
+      },
+      "greeting": {
+        "id": "greeting",
+        "parent": "intro",
+        "children": ["reply"],
+        "message": {
+          "id": "greeting",
+          "author": { "role": "assistant" },
+          "content": { "content_type": "text", "parts": ["Good evening! How can I help you?"] }
+        }
+      },
+      "reply": {
+        "id": "reply",
+        "parent": "greeting",
+        "children": ["task", "archive"],
+        "message": {
+          "id": "reply",
+          "author": { "role": "user" },
+          "content": { "content_type": "text", "parts": ["I have reservation."] }
+        }
+      },
+      "task": {
+        "id": "task",
+        "parent": "reply",
+        "children": [],
+        "message": {
+          "id": "task",
+          "author": { "role": "assistant" },
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Перед reservation нужен артикль a. Повтори фразу целиком и добавь, на чьё имя забронирован номер."
+            ]
+          }
+        }
+      },
+      "archive": {
+        "id": "archive",
+        "parent": "reply",
+        "children": [],
+        "message": {
+          "id": "archive",
+          "author": { "role": "assistant" },
+          "content": { "content_type": "text", "parts": ["Would you like a breakfast voucher?"] }
+        }
+      }
+    }
+  },
+  {
+    "id": "train-demo",
+    "conversation_id": "train-demo",
+    "title": "Билеты на поезд",
+    "create_time": 1768564800,
+    "update_time": 1768564860,
+    "current_node": "answer",
+    "mapping": {
+      "root": { "id": "root", "parent": null, "children": ["question"], "message": null },
+      "question": {
+        "id": "question",
+        "parent": "root",
+        "children": ["answer"],
+        "message": {
+          "id": "question",
+          "author": { "role": "user" },
+          "content": { "content_type": "text", "parts": ["One ticket to Oxford, please."] }
+        }
+      },
+      "answer": {
+        "id": "answer",
+        "parent": "question",
+        "children": [],
+        "message": {
+          "id": "answer",
+          "author": { "role": "assistant" },
+          "content": { "content_type": "text", "parts": ["Your train leaves from platform nine."] }
+        }
+      }
+    }
+  }
+]

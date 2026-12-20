@@ -6,6 +6,7 @@ import {
   Bookmark,
   CalendarDays,
   Images,
+  Import,
   LibraryBig,
   Plus,
   Sun,
@@ -14,9 +15,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import { kinds, request, type Course, type Conversation, type Kind } from './api'
 import { Badge, Failure } from './shared'
+import ImportPage from './import/ImportPage'
 import Workspace from './Workspace'
 
-export function Header({ today }: { today: boolean }) {
+export function Header({ today, importing }: { today: boolean; importing?: boolean }) {
   const { t, i18n } = useTranslation()
   return (
     <header className="topbar">
@@ -30,9 +32,13 @@ export function Header({ today }: { today: boolean }) {
             <Sun />
             {t('today')}
           </a>
-          <a aria-current={!today ? 'page' : undefined} href="#/courses">
+          <a aria-current={!today && !importing ? 'page' : undefined} href="#/courses">
             <LibraryBig />
             {t('courses')}
+          </a>
+          <a aria-current={importing ? 'page' : undefined} href="#/import">
+            <Import />
+            {t('import')}
           </a>
         </nav>
         <div role="group" aria-label={t('language')} className="languages">
@@ -57,7 +63,11 @@ function coverFor(courseId: string) {
 
 function Today({ course, kind, threads }: { course: Course; kind: Kind; threads: Conversation[] }) {
   const { t, i18n } = useTranslation()
-  const date = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', month: 'long', day: 'numeric' })
+  const date = new Intl.DateTimeFormat(i18n.language, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  })
   const taskFor = (branch: Kind) => threads.find((thread) => thread.kind === branch)?.lastTask
   const [cover, setCover] = useState(() => coverFor(course.id))
   const switchCover = () => {
@@ -90,7 +100,12 @@ function Today({ course, kind, threads }: { course: Course; kind: Kind; threads:
             <ArrowRight size={19} />
           </a>
         </div>
-        <button className="coverButton" aria-label={t('cover')} title={t('cover')} onClick={switchCover}>
+        <button
+          className="coverButton"
+          aria-label={t('cover')}
+          title={t('cover')}
+          onClick={switchCover}
+        >
           <Images size={19} />
         </button>
       </article>
@@ -110,7 +125,9 @@ function Today({ course, kind, threads }: { course: Course; kind: Kind; threads:
             </span>
             <div className="threadCopy">
               <h3>{t(k)}</h3>
-              <p className="line-clamp-2">{k === kind ? t(k + 'Hint') : taskFor(k) || t(k + 'Hint')}</p>
+              <p className="line-clamp-2">
+                {k === kind ? t(k + 'Hint') : taskFor(k) || t(k + 'Hint')}
+              </p>
             </div>
             {k === kind && (
               <span className="current">
@@ -212,7 +229,6 @@ function Courses({ courses }: { courses: Course[] }) {
 }
 
 export default function App() {
-  const { t } = useTranslation()
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
     const changed = () => {
@@ -223,6 +239,20 @@ export default function App() {
     return () => window.removeEventListener('hashchange', changed)
   }, [])
   const [, page, id, branch] = hash.split('/')
+  if (page === 'import')
+    return (
+      <>
+        <Header today={false} importing />
+        <main className="shell">
+          <ImportPage />
+        </main>
+      </>
+    )
+  return <Learning page={page} id={id} branch={branch} />
+}
+
+function Learning({ page, id, branch }: { page: string; id: string; branch: string }) {
+  const { t } = useTranslation()
   const today = page !== 'courses'
   const courses = useQuery({
     queryKey: ['courses'],
@@ -230,8 +260,10 @@ export default function App() {
   })
   const [recent, lastKind] = (localStorage.getItem('recent') || '').split('/')
   const course =
-    courses.data?.find((c) => c.id === (today ? recent : id)) ?? (today ? courses.data?.[0] : undefined)
-  const kind = kinds.find((k) => k === (today && course?.id === recent ? lastKind : branch)) ?? 'lesson'
+    courses.data?.find((c) => c.id === (today ? recent : id)) ??
+    (today ? courses.data?.[0] : undefined)
+  const kind =
+    kinds.find((k) => k === (today && course?.id === recent ? lastKind : branch)) ?? 'lesson'
   const threads = useQuery({
     queryKey: ['threads', course?.id],
     enabled: !!course,

@@ -1,0 +1,28 @@
+.import-page { display:grid; gap:20px; grid-template-columns:minmax(0,1fr) }
+.import-page .section { margin:0; flex-wrap:wrap }
+.privacy,.import-actions,.import-start button,.reset-import { display:flex; align-items:center; gap:10px }
+.privacy { color:var(--accent); align-items:start; font-size:.94rem }
+.privacy svg { margin-top:2px }
+.import-page .panel { padding:clamp(16px,2vw,28px); overflow-wrap:anywhere; min-width:0 }
+.import-grid { display:grid; gap:20px; grid-template-columns:minmax(280px,34%) minmax(0,1fr); align-items:start }
+.import-start,.blank-import { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:16px; min-height:420px }
+.import-start h2 { font-size:clamp(1.25rem,2.4vw,1.8rem); max-width:32ch }
+.import-start form { width:min(100%,660px) }
+.import-start>svg,.blank-import>svg { color:var(--accent) }
+.import-actions { justify-content:center; flex-wrap:wrap; gap:1.3rem; padding:16px 0 }
+.import-list,.import-preview { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+.import-list { max-height:72vh; overflow:auto }
+.import-list h2 { font-size:1.35rem }
+.import-list button { padding:12px 14px; text-align:left; border-radius:11px; overflow-wrap:anywhere }
+.import-list button[aria-pressed=true],.import-list button:hover { background:var(--soft) }
+.import-list small { display:block; font-weight:500; color:var(--muted) }
+.import-list summary { cursor:pointer; font-size:.9rem; color:var(--accent) }
+.import-list label { display:grid; grid-template-columns:30px minmax(0,1fr); align-items:center }
+.import-message { border-top:1px solid var(--line); padding-top:14px }
+.import-message strong { font-size:.88rem; color:var(--accent) }
+.import-message p { white-space:pre-wrap; color:var(--ink); margin-top:3px }
+@media(max-width:740px) {
+  .import-grid { grid-template-columns:minmax(0,1fr) }
+  .import-list { max-height:42vh }
+  .blank-import { min-height:180px }
+}

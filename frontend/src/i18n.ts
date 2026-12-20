@@ -1,8 +1,10 @@
+import { ru as importRu, en as importEn } from './import/strings'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
 const ru = {
   today: 'Сегодня',
+  import: 'Импорт',
   courses: 'Курсы',
   new: 'Новый курс',
   create: 'Создать курс',
@@ -50,6 +52,7 @@ const ru = {
 }
 const en: typeof ru = {
   today: 'Today',
+  import: 'Import',
   courses: 'Courses',
   new: 'New course',
   create: 'Create course',
@@ -100,7 +103,10 @@ i18n.on('languageChanged', (language) => {
   localStorage.setItem('language', language)
 })
 void i18n.use(initReactI18next).init({
-  resources: { ru: { translation: ru }, en: { translation: en } },
+  resources: {
+    ru: { translation: ru, import: importRu },
+    en: { translation: en, import: importEn },
+  },
   lng: localStorage.getItem('language') === 'en' ? 'en' : 'ru',
   fallbackLng: 'ru',
   interpolation: { escapeValue: false },

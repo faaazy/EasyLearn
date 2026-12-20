@@ -175,3 +175,9 @@ dialog button[type=button] { padding:.35rem; border-radius:50% }
   .spot, .jump, button, a { transition:none }
   .card:hover,.card:hover .spot,.coverButton:hover { transform:none }
 }
+:root { --soft:#e2eadf }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:18px }
+@media(max-width:500px){
+  .topbar nav a {padding-inline:.6rem; font-size:.88rem}
+  .topbar nav svg {display:none}
+}
