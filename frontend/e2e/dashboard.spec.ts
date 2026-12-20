@@ -13,9 +13,9 @@ for (const width of [360, 1280]) {
   test('dashboard and lesson at ' + width, async ({ page }) => {
     const checkContrast = async () => {
       const result = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()
-      expect(result.violations.flatMap((v) => v.nodes.map((n) => [n.target, n.failureSummary]))).toEqual(
-        [],
-      )
+      expect(
+        result.violations.flatMap((v) => v.nodes.map((n) => [n.target, n.failureSummary])),
+      ).toEqual([])
     }
     await page.setViewportSize({ width, height: 840 })
     await page.goto('/')
@@ -92,4 +92,74 @@ test('course cover persists on Today and Courses, with shortcuts to the right as
   await expect(page.locator('.hero .eyebrow')).toContainText('Разговорная практика')
   await cover.click()
   expect(await image()).toBe(original)
+})
+
+test('task selection changes the book, only manual ticks fill the calendar', async ({ page }) => {
+  await page.goto('/')
+  const status = page.locator('.calendar [role=status]')
+  const arc = page.locator('[aria-current=date] .arc')
+  await expect(status).toContainText('0 из 3')
+  await expect(arc).toHaveCount(0)
+  await page.locator('.pick-task').filter({ hasText: 'Грамматика' }).click()
+  await expect(page.locator('.hero .book.grammar')).toBeVisible()
+  await expect(page.locator('.hero .primary')).toHaveAttribute('href', /\/grammar$/)
+  await expect(arc).toHaveCount(0)
+  const ticks = page.locator('.tick')
+  for (let n = 1; n <= 3; n++) {
+    await ticks.nth(n - 1).click()
+    await expect(status).toContainText(n + ' из 3')
+    expect(parseFloat((await arc.getAttribute('stroke-dasharray'))!)).toBeCloseTo((n * 100) / 3)
+  }
+  await ticks.last().click()
+  await page.getByRole('button', { name: 'Тёмная тема' }).click()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(status).toContainText('2 из 3')
+  await expect(ticks.last()).toHaveAttribute('aria-pressed', 'false')
+  const result = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()
+  expect(
+    result.violations.flatMap((v) => v.nodes.map((n) => [n.target, n.failureSummary])),
+  ).toEqual([])
+  await page.getByRole('button', { name: 'Боковое меню' }).click()
+  await expect(page.locator('nav')).toBeHidden()
+  await page.getByRole('button', { name: 'Боковое меню' }).click()
+  await expect(page.locator('nav')).toBeVisible()
+  await page.locator('.hero .primary').click()
+  await expect(page.locator('.chat h2')).toBeVisible()
+  const chat = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()
+  expect(chat.violations.flatMap((v) => v.nodes.map((n) => [n.target, n.failureSummary]))).toEqual(
+    [],
+  )
+})
+
+test('today uses local midnights and keeps checkmarks with the original course', async ({
+  page,
+}) => {
+  await page.clock.install({
+    time: new Date(await page.evaluate(() => new Date(2026, 0, 13, 23, 59, 30).toISOString())),
+  })
+  await page.goto('/')
+  const status = page.locator('.calendar [role=status]')
+  await page.locator('.tick').first().click()
+  await expect(status).toContainText('1 из 3')
+  await page.clock.fastForward(60000)
+  await expect(status).toContainText('0 из 3')
+  await expect(page.locator('.day .arc')).toHaveCount(1)
+  await page.locator('.tick').first().click()
+  await page.getByRole('navigation').getByText('Курсы').click()
+  await page.getByRole('button', { name: 'Новый курс' }).click()
+  const title = 'Английский для самостоятельных путешествий по Великобритании'
+  await page.getByLabel('Название курса').fill(title)
+  await page.getByRole('button', { name: 'Создать курс' }).click()
+  await expect(page.locator('.chat h2')).toBeVisible()
+  await page.getByRole('navigation').getByText('Сегодня').click()
+  await expect(status).toContainText('0 из 3')
+  await expect(page.locator('.day .arc')).toHaveCount(0)
+  for (const width of [360, 768, 1051, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect(page.locator('.hero h2')).toHaveText(title)
+    await expectNoHorizontalScroll(page)
+    const brand = page.locator('.brand')
+    expect(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+  }
 })

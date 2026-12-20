@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import './i18n'
-import { Header } from './App'
+import { Header } from './Header'
 
 test('language switch updates navigation, document language and local preference', async () => {
   render(<Header today />)

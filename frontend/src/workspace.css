@@ -34,7 +34,7 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   padding: 0 15px;
   font-size: .9rem;
 }
-.courseBar .tool[aria-expanded=true] { background: #e2e8de; border-color: #b6c8bc }
+.courseBar .tool[aria-expanded=true] { background: var(--tint); border-color: var(--line) }
 .courseBar .notebookIcon { display: none }
 
 .workspace, .workspace.expanded {
@@ -56,14 +56,14 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   display: flex;
   flex-direction: column;
   padding: 28px 0 0;
-  background: #f7f5eb;
+  background: var(--side-bg);
   border-right: 1px solid var(--line);
   overflow: auto;
 }
 .threads h2 {
   margin: 0 var(--side) 22px;
   color: var(--muted);
-  font: 800 .78rem/1.5 'Manrope Variable', sans-serif;
+  font: 800 .78rem/1.5 'Onest Variable', sans-serif;
   letter-spacing: .095em;
   text-transform: uppercase;
 }
@@ -77,7 +77,7 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.workspace .threads a[aria-current] { color: var(--accent); background: #e0e9df }
+.workspace .threads a[aria-current] { color: var(--accent); background: var(--tint) }
 .workspace .threads a[aria-current] .badge { background: var(--paper) }
 .postcard { width: 100%; margin-top: auto; flex-shrink: 0 }
 
@@ -87,7 +87,7 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   grid-template-rows: auto minmax(0,1fr) auto;
   padding: 0 var(--side) var(--side);
   gap: 0;
-  background: #fffdf8;
+  background: var(--paper);
 }
 .chatTitle {
   justify-content: space-between;
@@ -100,8 +100,8 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
 .chatTitle span {
   padding: 4px 10px;
   border-radius: 6px;
-  color: #854022;
-  background: #f8eadd;
+  color: var(--accent);
+  background: var(--soft);
   font-size: .8rem;
   font-weight: 650;
 }
@@ -119,17 +119,17 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
 .history p { white-space: pre-wrap; color: inherit; line-height: 1.6 }
 .history strong { gap: 7px; font-size: .84rem; margin-bottom: 4px; font-weight: 760 }
 .history .demo { align-self: flex-start }
-.history .demo strong { color: #9c4326 }
+.history .demo strong { color: var(--accent) }
 .history .user {
   align-self: flex-end;
   padding: 12px 18px 14px;
   border-radius: 17px 17px 4px 17px;
-  color: #fffdf5;
+  color: var(--button);
   background: var(--accent);
 }
-.history .user strong { color: #d3e6db; margin-bottom: 1px }
+.history .user strong { color: var(--button); margin-bottom: 1px }
 .emptyChat { margin: auto; text-align: center; padding: 10px 0 }
-.emptyChat svg { margin: 0 auto 15px; color: #aa4927 }
+.emptyChat svg { margin: 0 auto 15px; color: var(--accent) }
 .emptyChat h3 { font-size: 1.2rem; margin-bottom: 8px }
 .emptyChat p { color: var(--muted); font-size: .95rem }
 
@@ -139,13 +139,13 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   align-items: end;
   gap: 10px;
   padding: 8px 8px 8px 16px;
-  background: white;
-  border: 1px solid #94a69e;
+  background: var(--input);
+  border: 1px solid var(--line);
   border-radius: 17px;
   box-shadow: 0 3px 7px #1f494509;
 }
 .chat .composer:has(textarea:focus) { outline: 2px solid var(--accent); outline-offset: 1px }
-.chat .composer [role=alert] { grid-column: 1 / -1; color: #91361d; font-size: .92rem }
+.chat .composer [role=alert] { grid-column: 1 / -1; color: var(--accent); font-size: .92rem }
 .chat .composer textarea {
   margin: 0;
   border: none;
@@ -158,19 +158,19 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   max-height: min(150px, 22dvh);
   min-height: 44px;
 }
-.composer textarea::placeholder { color: #62706c; opacity: 1 }
+.composer textarea::placeholder { color: var(--muted); opacity: 1 }
 .chat .composer .primary { padding: 0 12px; min-height: 44px; border-radius: 12px }
-.chat .composer .primary:disabled { opacity: 1; background: #dbe5dd; color: #42625a }
+.chat .composer .primary:disabled { opacity: 1; background: var(--soft); color: var(--muted) }
 
 .workspace .memory {
   overflow: auto;
-  background: #fbf8ef;
+  background: var(--side-bg);
   padding: 20px var(--side);
   border-left: 1px solid var(--line);
   scrollbar-width: thin;
 }
 .memoryTitle { gap: 8px }
-.memoryTitle > svg { color: #a24928 }
+.memoryTitle > svg { color: var(--accent) }
 .memoryTitle h2 { font-size: 1.16rem }
 .memoryTitle button {
   justify-content: center;
@@ -187,12 +187,12 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   display: block;
   margin-top: 8px;
   padding: 9px 12px;
-  background: repeating-linear-gradient(white 0 25px, #e1e6df 25px 26px) local;
+  background: repeating-linear-gradient(var(--input) 0 25px, var(--line) 25px 26px) local;
   background-position: 0 9px;
   font-size: .94rem;
   line-height: 26px;
   color: var(--ink);
-  border: 1px solid #c1c6b8;
+  border: 1px solid var(--line);
   border-radius: 10px;
   resize: vertical;
   min-height: 72px;
@@ -207,8 +207,8 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
 }
 .memoryFields .primary:disabled, .memoryFields [role=status] {
   opacity: 1;
-  background: #e6ebe2;
-  color: #48635a;
+  background: var(--soft);
+  color: var(--muted);
   border-radius: 10px;
 }
 @media (min-width: 960px) and (max-height: 760px) {
@@ -219,7 +219,7 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
 }
 @media (hover: hover) {
   .courseBar a:hover, .courseBar .tool:hover, .memoryTitle button:hover,
-  .workspace .threads a:not([aria-current]):hover { background: #e8e7da }
+  .workspace .threads a:not([aria-current]):hover { background: var(--tint) }
 }
 @media (max-width: 959px) {
   .lessonPage { --side: 20px; gap: 18px }
