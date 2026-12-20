@@ -171,3 +171,16 @@ test('malformed, unsupported and oversized files can be replaced without a reloa
   await expect(page.getByText('Ничего не найдено')).toBeVisible()
   expect(requests).toEqual([])
 })
+
+test('the import route needs no API, even when opened directly', async ({ page }) => {
+  const apiRequests: string[] = []
+  await page.route('**/api/**', (route) => {
+    apiRequests.push(route.request().url())
+    return route.abort()
+  })
+  await page.goto('/#/import')
+  await page.getByRole('button', { name: 'Открыть пример' }).click()
+  await page.getByRole('button', { name: hotel }).click()
+  await expect(page.locator('.import-message')).toHaveCount(4)
+  expect(apiRequests).toEqual([])
+})
