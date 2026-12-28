@@ -5,6 +5,7 @@ import { request, type Course } from '../api'
 import { Failure } from '../shared'
 import type { Selection } from './reader.worker'
 import RestoreTask from './RestoreTask'
+import RestoreMethod from './RestoreMethod'
 
 type Cursor = { id: string; nextOffset: number }
 type Phase = 'idle' | 'loading' | 'ready' | 'saving' | 'paused' | 'done'
@@ -130,6 +131,7 @@ export default function SaveBranch({ data }: { data: Selection }) {
       <>
         <p role="status">{t('saved', { course })}</p>
         <RestoreTask importId={cursor!.id} />
+        <RestoreMethod importId={cursor!.id} />
       </>
     )
   }

@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EasyLearn.Tests;
 
-public sealed class ImportTests(PostgresFixture database) : IClassFixture<PostgresFixture>
+public sealed partial class ImportTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
     private record CourseView(Guid Id);
     private record Progress(Guid Id, int NextOffset);

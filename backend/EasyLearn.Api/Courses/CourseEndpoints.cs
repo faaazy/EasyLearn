@@ -13,7 +13,8 @@ internal static class CourseEndpoints
     internal sealed record Profile(string Method, string Note);
     internal sealed record EditProfile(
         [property: MaxLength(2000)] string? Method = null,
-        [property: MaxLength(4000)] string? Note = null);
+        [property: MaxLength(4000)] string? Note = null,
+        [property: MaxLength(2000)] string? ExpectedMethod = null);
     internal sealed record ConversationSummary(Guid Id, string Kind, string? LastTask, Guid? TaskImportId);
     internal sealed record OpenConversation(string Kind);
 
@@ -83,6 +84,7 @@ internal static class CourseEndpoints
     {
         if ((request.Method is null && request.Note is null) ||
             request.Method is { Length: > 2000 } || request.Note is { Length: > 4000 } ||
+            request.ExpectedMethod is { Length: > 2000 } || request.ExpectedMethod?.Contains('\0') == true ||
             request.Method?.Contains('\0') == true || request.Note?.Contains('\0') == true)
             return ApiError.Create(400,
                 "Укажите методику до 2000 символов или заметку до 4000 символов.",
@@ -91,6 +93,8 @@ internal static class CourseEndpoints
         var profile = await db.LearningProfiles.SingleOrDefaultAsync(p => p.CourseId == id, ct);
         if (profile is null)
             return TypedResults.NotFound();
+        if (request.Method is not null && request.ExpectedMethod is not null && request.ExpectedMethod != profile.Method)
+            return ProfileConflict();
         profile.Method = request.Method ?? profile.Method;
         profile.Note = request.Note ?? profile.Note;
         try
@@ -99,11 +103,14 @@ internal static class CourseEndpoints
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ApiError.Create(409, "Профиль изменился. Обновите страницу и повторите правку.",
-                "The profile changed. Refresh the page and edit it again.");
+            return ProfileConflict();
         }
         return TypedResults.Ok(new Profile(profile.Method, profile.Note));
     }
+
+    private static IResult ProfileConflict() => ApiError.Create(409,
+        "Профиль изменился. Обновите страницу и повторите правку.",
+        "The profile changed. Refresh the page and edit it again.");
 
     private static async Task<IResult> ListConversations(Guid id, LearningDb db, CancellationToken ct)
     {

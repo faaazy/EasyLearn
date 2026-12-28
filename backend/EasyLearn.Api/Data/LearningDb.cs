@@ -17,6 +17,12 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     public DbSet<ImportedMessage> ImportedMessages => Set<ImportedMessage>();
     public DbSet<ImportEntry> ImportEntries => Set<ImportEntry>();
 
+    internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
+        Database.ExecuteSqlAsync($"""
+            SELECT 1 FROM learning."ConversationStates"
+            WHERE "OwnerId" = {OwnerId} AND "ConversationId" = {id} FOR UPDATE
+            """, ct);
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema(Schema);

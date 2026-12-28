@@ -25,6 +25,9 @@ internal static partial class ImportEndpoints
         imports.MapGet("/{id:guid}/task", PreviewTask).Produces<TaskPreview>().ProducesProblem(404);
         imports.MapPost("/{id:guid}/task", ApplyTask)
             .Produces(204).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        imports.MapGet("/{id:guid}/method", PreviewMethod).Produces<MethodPreview>().ProducesProblem(404);
+        imports.MapPost("/{id:guid}/method", ApplyMethod)
+            .Produces(204).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
     }
 
     private static bool Valid(string? value, int max = 128) =>
