@@ -81,3 +81,33 @@ public sealed class Message : OwnedRow
     public required string Text { get; init; }
     public Guid? ClientMessageId { get; init; }
 }
+
+public sealed class ChatImport : OwnedRow
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid CourseId { get; init; }
+    public required string ExternalChatId { get; init; }
+    public required string BranchId { get; init; }
+    public int Total { get; set; }
+    public int NextOffset { get; set; }
+    public bool Incomplete { get; set; }
+}
+
+public sealed class ImportedMessage : OwnedRow
+{
+    public Guid CourseId { get; init; }
+    public required string ExternalChatId { get; init; }
+    public required string ExternalMessageId { get; init; }
+    public required string Role { get; set; }
+    public required string Text { get; set; }
+    public required string SourceText { get; set; }
+}
+
+public sealed class ImportEntry : OwnedRow
+{
+    public Guid ImportId { get; init; }
+    public int Position { get; init; }
+    public Guid CourseId { get; init; }
+    public required string ExternalChatId { get; init; }
+    public required string ExternalMessageId { get; init; }
+}

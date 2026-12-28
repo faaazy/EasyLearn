@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import sample from '../../fixtures/hotel-demo.json?raw'
 import type { Reply, Request, Selection, Summary } from './reader.worker'
+import SaveBranch from './SaveBranch'
+import SavedBranches from './SavedBranches'
 import './import.css'
 
 const pageSize = 30
@@ -20,6 +22,7 @@ export default function ImportPage() {
   const input = useRef<HTMLInputElement>(null)
   const worker = useRef<Worker | null>(null)
   const [paste, setPaste] = useState(false)
+  const [library, setLibrary] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [list, setList] = useState<Summary[]>([])
@@ -75,6 +78,14 @@ export default function ImportPage() {
     }
   }
   const loadText = (text: string) => load([new File([text], 'conversations.json')])
+  if (library) {
+    return (
+      <section className="import-page">
+        <h1>{t('title')}</h1>
+        <SavedBranches close={() => setLibrary(false)} />
+      </section>
+    )
+  }
   return (
     <section className="import-page">
       <div className="section">
@@ -176,6 +187,7 @@ export default function ImportPage() {
                 </button>
               </div>
               <p>{t('hint')}</p>
+              <button onClick={() => setLibrary(true)}>{t('library')}</button>
               <button onClick={() => loadText(sample)}>
                 {t('demo')}
                 <ArrowRight size={17} />
@@ -294,6 +306,7 @@ function Preview({ data, choose }: { data: Selection; choose: (id: string) => vo
           {t(w)}
         </p>
       ))}
+      {data.branch && <SaveBranch data={data} />}
       {data.messages.length > limit && (
         <button onClick={() => setLimit(limit + pageSize)}>{t('earlier')}</button>
       )}

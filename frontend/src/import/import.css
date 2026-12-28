@@ -26,3 +26,7 @@
   .import-list { max-height:42vh }
   .blank-import { min-height:180px }
 }
+.save-branch { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; border-radius:12px; background:var(--soft) }
+.save-branch .import-actions { justify-content:flex-start; padding:0 }
+.save-approval { display:flex; align-items:start; gap:10px; cursor:pointer }
+.save-approval input { width:18px; height:18px; margin:2px 0; flex-shrink:0; accent-color:var(--accent) }

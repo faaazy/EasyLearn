@@ -13,6 +13,9 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationState> ConversationStates => Set<ConversationState>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<ChatImport> ChatImports => Set<ChatImport>();
+    public DbSet<ImportedMessage> ImportedMessages => Set<ImportedMessage>();
+    public DbSet<ImportEntry> ImportEntries => Set<ImportEntry>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -43,11 +46,33 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         messages.HasIndex(m => new { m.OwnerId, m.ConversationId, m.Position }).IsUnique();
         messages.HasIndex(m => new { m.OwnerId, m.ConversationId, m.ClientMessageId }).IsUnique();
 
+        var imports = model.Entity<ChatImport>();
+        imports.HasKey(i => new { i.OwnerId, i.Id });
+        imports.HasIndex(i => new { i.OwnerId, i.CourseId, i.ExternalChatId, i.BranchId }).IsUnique();
+        imports.HasOne<Course>().WithMany().HasForeignKey(i => new { i.OwnerId, i.CourseId });
+
+        var imported = model.Entity<ImportedMessage>();
+        imported.HasKey(m => new { m.OwnerId, m.CourseId, m.ExternalChatId, m.ExternalMessageId });
+        imported.HasOne<Course>().WithMany().HasForeignKey(m => new { m.OwnerId, m.CourseId });
+
+        // A branch and its messages must belong to the same course and external chat.
+        var entries = model.Entity<ImportEntry>();
+        entries.HasKey(e => new { e.OwnerId, e.ImportId, e.Position });
+        entries.HasIndex(e => new { e.OwnerId, e.ImportId, e.ExternalMessageId }).IsUnique();
+        entries.HasOne<ChatImport>().WithMany()
+            .HasForeignKey(e => new { e.OwnerId, e.CourseId, e.ExternalChatId, e.ImportId })
+            .HasPrincipalKey(i => new { i.OwnerId, i.CourseId, i.ExternalChatId, i.Id });
+        entries.HasOne<ImportedMessage>().WithMany()
+            .HasForeignKey(e => new { e.OwnerId, e.CourseId, e.ExternalChatId, e.ExternalMessageId });
+
         Scope<Course>();
         Scope<LearningProfile>();
         Scope<Conversation>();
         Scope<ConversationState>();
         Scope<Message>();
+        Scope<ChatImport>();
+        Scope<ImportedMessage>();
+        Scope<ImportEntry>();
 
         void Scope<T>() where T : OwnedRow
         {

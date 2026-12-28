@@ -2,6 +2,7 @@ using EasyLearn.Api;
 using EasyLearn.Api.Conversations;
 using EasyLearn.Api.Courses;
 using EasyLearn.Api.Data;
+using EasyLearn.Api.Imports;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -59,6 +60,7 @@ api.AddEndpointFilter((context, next) =>
 
 api.MapCourses();
 api.MapMessages();
+api.MapImports();
 
 app.Run();
 
