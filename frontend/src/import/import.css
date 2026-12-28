@@ -28,5 +28,7 @@
 }
 .save-branch { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; border-radius:12px; background:var(--soft) }
 .save-branch .import-actions { justify-content:flex-start; padding:0 }
+.import-course { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; min-width:0 }
+.import-course label:first-child,.import-course p { grid-column:1/-1 }
 .save-approval { display:flex; align-items:start; gap:10px; cursor:pointer }
 .save-approval input { width:18px; height:18px; margin:2px 0; flex-shrink:0; accent-color:var(--accent) }

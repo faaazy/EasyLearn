@@ -11,15 +11,17 @@ public abstract class OwnedRow
 public sealed class Course : OwnedRow
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid? ClientRequestId { get; init; }
     public required string Title { get; init; }
     public string StudyLanguage { get; init; } = "en";
     public required string ExplanationLanguage { get; init; }
     public LearningProfile Profile { get; init; } = null!;
     public List<Conversation> Conversations { get; init; } = [];
 
-    public static Course Create(Guid ownerId, string title, string explanationLanguage) => new()
+    public static Course Create(Guid ownerId, string title, string explanationLanguage, Guid? clientRequestId = null) => new()
     {
         OwnerId = ownerId,
+        ClientRequestId = clientRequestId,
         Title = title,
         ExplanationLanguage = explanationLanguage,
         Profile = new() { OwnerId = ownerId },
@@ -52,7 +54,10 @@ public sealed class Conversation : OwnedRow
     public void Append(string text, Guid? clientMessageId = null)
     {
         if (clientMessageId is null)
+        {
             State.LastTask = text;
+            State.TaskImportId = null;
+        }
 
         Messages.Add(new Message
         {
@@ -69,6 +74,7 @@ public sealed class ConversationState : OwnedRow
 {
     public Guid ConversationId { get; set; }
     public string? LastTask { get; set; }
+    public Guid? TaskImportId { get; set; }
     public long LastPosition { get; set; }
 }
 

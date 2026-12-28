@@ -2,7 +2,7 @@ export const ru = {
   title: 'Импорт из ChatGPT',
   local: 'Локальный просмотр',
   privacy:
-    'До подтверждения диалоги остаются в этой вкладке. На сервер попадёт только выбранная ветка. Внешнему ИИ ничего не передаётся.',
+    'До подтверждения диалоги остаются в этой вкладке. Из переписки сохранится только выбранная ветка. Внешнему ИИ ничего не передаётся.',
   hint: 'Совместимость предварительная. Попробуйте на вымышленном примере.',
   select: 'Выбрать файлы',
   paste: 'Вставить JSON',
@@ -42,7 +42,10 @@ export const ru = {
   unknown: 'Есть незнакомые элементы.',
   saveBranch: 'Сохранить в курс',
   loadCourses: 'Загружаем курсы…',
-  noCourses: 'Сначала создайте курс, затем откройте экспорт заново.',
+  newCourse: 'Создать новый курс',
+  createScope: 'После подтверждения EasyLearn создаст курс с этим названием и выбранными языками, затем сохранит ветку.',
+  creationPaused: 'Создание курса не подтверждено. Нажмите «Повторить», чтобы продолжить без дубликатов.',
+  createdPaused: 'Курс «{{course}}» уже создан. Нажмите «Повторить», чтобы продолжить сохранение ветки в этом курсе.',
   course: 'Курс',
   scope:
     'Сообщений к сохранению — {{total}}. EasyLearn сохранит текст и роли ваших реплик и ответов ChatGPT, их порядок, идентификаторы диалога, ветки и сообщений, а также отметку о полноте истории.',
@@ -66,7 +69,7 @@ export const en: typeof ru = {
   title: 'Import from ChatGPT',
   local: 'Local preview',
   privacy:
-    'Conversations stay in this tab until you confirm. Only the selected branch goes to the server. Nothing is sent to external AI.',
+    'Conversations stay in this tab until you confirm. Only the selected branch of your messages is saved. Nothing is sent to external AI.',
   hint: 'Format support is preliminary. Try the fictional example first.',
   select: 'Select files',
   paste: 'Paste JSON',
@@ -106,7 +109,10 @@ export const en: typeof ru = {
   unknown: 'Some elements were not recognized.',
   saveBranch: 'Save to course',
   loadCourses: 'Loading courses…',
-  noCourses: 'Create a course first, then reopen the export.',
+  newCourse: 'Create a new course',
+  createScope: 'Once you confirm, EasyLearn will create the course with this name and these languages, then save the branch.',
+  creationPaused: 'Course creation is unconfirmed. Select Retry to continue without creating duplicates.',
+  createdPaused: 'Course “{{course}}” was created. Select Retry to continue saving the branch in this course.',
   course: 'Course',
   scope:
     'Messages to save — {{total}}. EasyLearn will save the text, roles and order of your messages and ChatGPT replies, the conversation, branch and message IDs, and whether the history is complete.',

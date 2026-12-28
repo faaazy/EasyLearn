@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { request } from '../api'
 import { Failure } from '../shared'
+import RestoreTask from './RestoreTask'
 import type { Entry } from './parse'
 
 type Saved = { id: string; course: string; total: number; incomplete: boolean; excerpt: string }
@@ -58,6 +59,7 @@ function SavedHistory({ branch }: { branch: Saved }) {
     <article className="panel import-preview">
       <h2>{branch.course}</h2>
       {branch.incomplete && <p>{t('partial')}</p>}
+      <RestoreTask importId={branch.id} />
       {history.isPending && <p role="status">{t('fetching')}</p>}
       {history.error && <Failure error={history.error} retry={() => history.refetch()} />}
       {history.hasNextPage && (

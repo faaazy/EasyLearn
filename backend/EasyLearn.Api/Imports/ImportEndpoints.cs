@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EasyLearn.Api.Imports;
 
-internal static class ImportEndpoints
+internal static partial class ImportEndpoints
 {
     internal sealed record StartRequest(string ExternalChatId, string BranchId, int Total,
         bool Incomplete, bool ConfirmedIncomplete);
@@ -22,6 +22,9 @@ internal static class ImportEndpoints
             .Produces<Progress>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         imports.MapGet("", List).Produces<Saved[]>().ProducesProblem(400);
         imports.MapGet("/{id:guid}", Read).Produces<History>().ProducesProblem(400).ProducesProblem(404);
+        imports.MapGet("/{id:guid}/task", PreviewTask).Produces<TaskPreview>().ProducesProblem(404);
+        imports.MapPost("/{id:guid}/task", ApplyTask)
+            .Produces(204).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
     }
 
     private static bool Valid(string? value, int max = 128) =>

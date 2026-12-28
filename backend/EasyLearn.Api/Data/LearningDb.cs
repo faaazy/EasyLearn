@@ -24,6 +24,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         // Including OwnerId in every foreign key also enforces isolation in PostgreSQL.
         var courses = model.Entity<Course>();
         courses.HasKey(c => new { c.OwnerId, c.Id });
+        courses.HasIndex(c => new { c.OwnerId, c.ClientRequestId }).IsUnique();
         courses.HasOne(c => c.Profile).WithOne()
             .HasForeignKey<LearningProfile>(p => new { p.OwnerId, p.CourseId });
         courses.HasMany(c => c.Conversations).WithOne(c => c.Course)
@@ -40,7 +41,9 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         conversations.HasMany(c => c.Messages).WithOne()
             .HasForeignKey(m => new { m.OwnerId, m.ConversationId });
 
-        model.Entity<ConversationState>().HasKey(s => new { s.OwnerId, s.ConversationId });
+        var states = model.Entity<ConversationState>();
+        states.HasKey(s => new { s.OwnerId, s.ConversationId });
+        states.HasOne<ChatImport>().WithMany().HasForeignKey(s => new { s.OwnerId, s.TaskImportId });
         var messages = model.Entity<Message>();
         messages.HasKey(m => new { m.OwnerId, m.Id });
         messages.HasIndex(m => new { m.OwnerId, m.ConversationId, m.Position }).IsUnique();

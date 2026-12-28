@@ -119,6 +119,9 @@ namespace EasyLearn.Api.Migrations
                     b.Property<string>("LastTask")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("TaskImportId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -127,6 +130,8 @@ namespace EasyLearn.Api.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("OwnerId", "ConversationId");
+
+                    b.HasIndex("OwnerId", "TaskImportId");
 
                     b.ToTable("ConversationStates", "learning");
                 });
@@ -137,6 +142,9 @@ namespace EasyLearn.Api.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ClientRequestId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -162,6 +170,9 @@ namespace EasyLearn.Api.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("OwnerId", "Id");
+
+                    b.HasIndex("OwnerId", "ClientRequestId")
+                        .IsUnique();
 
                     b.ToTable("Courses", "learning");
                 });
@@ -355,6 +366,10 @@ namespace EasyLearn.Api.Migrations
                         .HasForeignKey("EasyLearn.Api.Data.ConversationState", "OwnerId", "ConversationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("EasyLearn.Api.Data.ChatImport", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "TaskImportId");
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.ImportEntry", b =>

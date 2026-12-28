@@ -3,6 +3,17 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
 const ru = {
+  restore: 'Восстановить задание',
+  restoreHint: 'Это последняя реплика ChatGPT в выбранной ветке. Проверьте, есть ли в ней задание, и уточните текст перед началом урока.',
+  original: 'Источник в сохранённой ветке',
+  noAssistant: 'В этой ветке нет текстового ответа ChatGPT. Восстановить задание по ней пока нельзя.',
+  currentTask: 'Текущее задание основного урока',
+  proposedTask: 'Задание для урока',
+  applyTask: 'Применить и открыть урок',
+  replaceTask: 'Заменить задание и открыть урок',
+  longTask: 'Сократите текст до 4000 символов. Исходная реплика сохранится целиком.',
+  taskChanged: 'Урок или источник изменился. Закройте форму и откройте её снова, чтобы сверить задание.',
+  importedTask: 'Задание из ChatGPT',
   today: 'Сегодня',
   dark: 'Тёмная тема',
   light: 'Светлая тема',
@@ -66,6 +77,17 @@ const ru = {
   pending: 'Отправка…',
 }
 const en: typeof ru = {
+  restore: 'Restore task',
+  restoreHint: 'This is the last ChatGPT reply in this branch. Check that it contains a task and edit it before starting the lesson.',
+  original: 'Source in the saved branch',
+  noAssistant: 'This branch has no text reply from ChatGPT to use as a task.',
+  currentTask: 'Current main lesson task',
+  proposedTask: 'Lesson task',
+  applyTask: 'Apply and open lesson',
+  replaceTask: 'Replace task and open lesson',
+  longTask: 'Shorten the task to 4,000 characters. The full source message will be preserved.',
+  taskChanged: 'The lesson or source changed. Close and reopen this form to review the task.',
+  importedTask: 'Task from ChatGPT',
   today: 'Today',
   dark: 'Dark theme',
   light: 'Light theme',

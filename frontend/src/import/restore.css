@@ -1,0 +1,12 @@
+.task-review, .history .imported-task {
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.task-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.task-review .import-actions { justify-content: flex-start; padding: 0 }
+.task-source summary { cursor: pointer; color: var(--accent); font-weight: 550; font-size: .92rem }
+.task-source p, .prior-task { white-space: pre-wrap; max-height: 12rem; overflow: auto; margin-top: 6px }
+.history .imported-task strong { color: var(--accent) }
+.imported-task .task-source { margin-top: 10px }

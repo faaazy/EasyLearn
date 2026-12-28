@@ -52,6 +52,30 @@ public sealed class CourseApiTests(PostgresFixture database) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task CourseRequestIdIsScopedToOwnerAndSafeToRetryConcurrently()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var request = new
+        {
+            title = "Practice", studyLanguage = "en", explanationLanguage = "ru", clientRequestId = Guid.NewGuid()
+        };
+        var replies = await Task.WhenAll(client.PostAsJsonAsync(Courses, request), client.PostAsJsonAsync(Courses, request));
+        Assert.All(replies, reply => Assert.Equal(HttpStatusCode.Created, reply.StatusCode));
+        var course = await Read<Course>(replies[0]);
+        Assert.Equal(course, await Read<Course>(replies[1]));
+        var changed = await client.PostAsJsonAsync(Courses, request with { explanationLanguage = "en" });
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        var empty = await client.PostAsJsonAsync(Courses, request with { clientRequestId = Guid.Empty });
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(course, Assert.Single(await Get<Course[]>(client, Courses), c => c.Title == request.title));
+
+        await using var other = database.CreateApp();
+        using var stranger = other.CreateClient();
+        Assert.NotEqual(course.Id, (await Read<Course>(await stranger.PostAsJsonAsync(Courses, request))).Id);
+    }
+
+    [Fact]
     public async Task MissingDatabaseFailsReadinessButNotLiveness()
     {
         await using var app = database.CreateAppWithMissingDatabase();
