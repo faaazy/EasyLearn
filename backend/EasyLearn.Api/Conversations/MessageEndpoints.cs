@@ -13,6 +13,12 @@ internal static class MessageEndpoints
 
     internal static void MapMessages(this RouteGroupBuilder api)
     {
+        api.MapGet("/conversations/{id:guid}/lesson-context", async (Guid id, LearningDb db, CancellationToken ct) =>
+        {
+            var context = await LessonContext.Read(id, db, ct);
+            return context is null ? Results.NotFound() : Results.Ok(context);
+        }).WithTags("Messages").Produces<LessonContext>().ProducesProblem(404);
+
         var messages = api.MapGroup("/conversations/{id:guid}/messages").WithTags("Messages");
         messages.MapGet("", List).Produces<MessagePage>().ProducesProblem(400).ProducesProblem(404);
         messages.MapPost("", Send).Produces(204).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
@@ -38,7 +44,8 @@ internal static class MessageEndpoints
         return TypedResults.Ok(new MessagePage(items, next));
     }
 
-    private static async Task<IResult> Send(Guid id, SendMessage request, LearningDb db, CancellationToken ct)
+    private static async Task<IResult> Send(Guid id, SendMessage request, LearningDb db,
+        IAiGateway gateway, CancellationToken ct)
     {
         if (request.ClientMessageId == Guid.Empty || string.IsNullOrWhiteSpace(request.Text)
             || request.Text.Length > 4000 || request.Text.Contains('\0'))
@@ -48,7 +55,7 @@ internal static class MessageEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Serialize only writers to this branch. After the lock, a retry sees the committed pair.
         await db.LockConversationStateAsync(id, ct);
-        var conversation = await db.Conversations.Include(c => c.State).Include(c => c.Course)
+        var conversation = await db.Conversations.Include(c => c.State)
             .SingleOrDefaultAsync(c => c.Id == id, ct);
         if (conversation is null)
             return TypedResults.NotFound();
@@ -61,8 +68,9 @@ internal static class MessageEndpoints
                 : ApiError.Create(409, "Этот идентификатор уже использован для другого сообщения.",
                     "This ID has already been used for a different message.");
 
-        var task = DemoTeacher.NextTask(conversation.Kind,
-            conversation.Course.ExplanationLanguage, conversation.State.LastPosition);
+        var context = await LessonContext.Read(id, db, ct);
+        if (context is null) return TypedResults.NotFound();
+        var task = gateway.ContinueLesson(context, request.Text, conversation.State.LastPosition);
         conversation.Append(request.Text, request.ClientMessageId);
         conversation.Append(task);
         await db.SaveChangesAsync(ct);

@@ -1,0 +1,37 @@
+.context-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: .84rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+dialog.lesson-context {
+  width: min(92%, 560px);
+  max-height: 86dvh;
+  overflow-wrap: anywhere;
+  padding: 0 20px 20px;
+  overscroll-behavior: contain;
+}
+.context-heading {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--paper);
+  padding-block: 14px;
+}
+.context-heading button { padding: 8px; border-radius: 50% }
+.context-heading button:hover { background: var(--soft) }
+.context-details { display: grid; gap: 16px; font-size: .94rem }
+.context-details p { white-space: pre-wrap; margin-top: 3px }
+.context-policy { display: flex; gap: 10px; padding: 12px; background: var(--soft); border-radius: 12px }
+.context-policy svg { margin-top: 2px; color: var(--accent) }
+.context-details dl { display: grid; gap: 6px }
+.context-details dl div { display: flex; gap: 6px 12px; flex-wrap: wrap; justify-content: space-between }
+.context-details dt { color: var(--muted) }
+.context-details li { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--line) }
+.context-details li strong { color: var(--accent); font-size: .86rem }
+.context-details li p { color: var(--ink) }
