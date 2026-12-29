@@ -76,6 +76,8 @@ public sealed class ConversationState : OwnedRow
     public string? LastTask { get; set; }
     public Guid? TaskImportId { get; set; }
     public long LastPosition { get; set; }
+    public Guid? AttemptId { get; set; }
+    public DateTimeOffset? AttemptExpiresAt { get; set; }
 }
 
 public sealed class Message : OwnedRow
