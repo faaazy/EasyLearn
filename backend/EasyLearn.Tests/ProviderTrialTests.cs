@@ -7,11 +7,20 @@ public class ProviderTrialTests
 {
     private static readonly ProviderRoute Primary = new("first", true, true, "private", 0m);
     private static readonly ProviderRoute Backup = Primary with { Model = "second" };
+    private static readonly LessonContext Context = new("lesson", "en", "ru", "method", 1, null, []);
+
+    private static ProviderTrial CreateTrial(Func<ProviderRoute, string, CancellationToken, Task<string>> invoke) =>
+        new(Context, new TrialBudget(1000, 100, (_, _) => 10), _ => { }, async (route, request, ct) =>
+        {
+            var answer = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(request.Json)
+                .GetProperty("Answer").GetString()!;
+            return new TrialResponse(await invoke(route, answer, ct));
+        });
 
     [Fact]
     public async Task DeniedRequestsNeverReachEitherAdapter()
     {
-        var trial = new ProviderTrial((_, _, _) => throw new InvalidOperationException());
+        var trial = CreateTrial((_, _, _) => throw new InvalidOperationException());
         Assert.Equal(TrialStatus.Blocked, (await trial.Run(Primary, Backup, "example", default)).Status);
         foreach (var price in new decimal?[] { null, 1m })
             Assert.Equal(TrialStatus.Blocked, (await trial.Run(Primary with { MaxCostUsd = price },
@@ -24,7 +33,7 @@ public class ProviderTrialTests
     public async Task OnlyTransientFailuresCanUseApprovedBackup(bool timeout)
     {
         var calls = new List<string>();
-        var trial = new ProviderTrial((route, input, _) =>
+        var trial = CreateTrial((route, input, _) =>
         {
             calls.Add(route.Model);
             Assert.Equal("example", input);
@@ -46,7 +55,7 @@ public class ProviderTrialTests
     [InlineData("""{"Task":" "}""")]
     public async Task RejectsMalformedReplyWithoutRetry(string json)
     {
-        var trial = new ProviderTrial((route, _, _) =>
+        var trial = CreateTrial((route, _, _) =>
         {
             Assert.Equal(Primary, route);
             return Task.FromResult(json);
@@ -59,7 +68,7 @@ public class ProviderTrialTests
     public async Task StopsAfterOneBackupAndReturnsNoSensitiveDetails()
     {
         var calls = 0;
-        var trial = new ProviderTrial((_, input, _) =>
+        var trial = CreateTrial((_, input, _) =>
         {
             calls++;
             throw new TimeoutException(input);
@@ -77,7 +86,7 @@ public class ProviderTrialTests
     [Fact]
     public async Task ServiceErrorDoesNotTriggerFallback()
     {
-        var trial = new ProviderTrial((route, _, _) =>
+        var trial = CreateTrial((route, _, _) =>
         {
             Assert.Equal(Primary, route);
             throw new HttpRequestException("private", null, HttpStatusCode.ServiceUnavailable);
