@@ -39,6 +39,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
 
         var profiles = model.Entity<LearningProfile>();
         profiles.HasKey(p => new { p.OwnerId, p.CourseId });
+        profiles.Property(p => p.MethodSourcesJson).HasDefaultValue("[]");
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });

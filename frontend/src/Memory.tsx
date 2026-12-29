@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Check, Save } from 'lucide-react'
 import { request, type Profile } from './api'
 import { Failure } from './shared'
+import MethodSources from './MethodSources'
 
 export default function Memory({ courseId }: { courseId: string }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const path = 'courses/' + courseId + '/profile'
-  const [draft, setDraft] = useState<Partial<Profile> & { expectedMethod?: string }>({})
+  const [draft, setDraft] = useState<{ method?: string; note?: string; expectedMethod?: string }>({})
   const profile = useQuery({
     queryKey: [path],
     queryFn: ({ signal }) => request<Profile>(path, 'GET', undefined, signal),
@@ -33,23 +34,28 @@ export default function Memory({ courseId }: { courseId: string }) {
       }}
     >
       {(['method', 'note'] as const).map((field) => (
-        <label key={field}>
-          {t(field)}
-          <textarea
-            rows={4}
-            maxLength={field === 'note' ? 4000 : 2000}
-            value={draft[field] ?? profile.data[field]}
-            disabled={save.isPending}
-            onChange={(event) => {
-              if (!conflict) save.reset()
-              // Compare against the method shown when editing began, even after a refetch.
-              const expectedMethod = field === 'method'
-                ? draft.expectedMethod ?? profile.data.method
-                : draft.expectedMethod
-              setDraft({ ...draft, expectedMethod, [field]: event.target.value })
-            }}
-          />
-        </label>
+        <Fragment key={field}>
+          <label>
+            {t(field)}
+            <textarea
+              rows={4}
+              maxLength={field === 'note' ? 4000 : 2000}
+              value={draft[field] ?? profile.data[field]}
+              disabled={save.isPending}
+              onChange={(event) => {
+                if (!conflict) save.reset()
+                // Compare against the method shown when editing began, even after a refetch.
+                const expectedMethod = field === 'method'
+                  ? draft.expectedMethod ?? profile.data.method
+                  : draft.expectedMethod
+                setDraft({ ...draft, expectedMethod, [field]: event.target.value })
+              }}
+            />
+          </label>
+          {field === 'method' && profile.data.sources?.length > 0 && (
+            <MethodSources sources={profile.data.sources} />
+          )}
+        </Fragment>
       ))}
       {save.isSuccess ? (
         <span role="status">

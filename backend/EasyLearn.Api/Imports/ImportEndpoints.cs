@@ -25,6 +25,7 @@ internal static partial class ImportEndpoints
         imports.MapGet("/{id:guid}/task", PreviewTask).Produces<TaskPreview>().ProducesProblem(404);
         imports.MapPost("/{id:guid}/task", ApplyTask)
             .Produces(204).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        imports.MapGet("/{id:guid}/source/{position:int}", ReadSource).Produces<Entry>().ProducesProblem(404);
         imports.MapGet("/{id:guid}/evidence", FindEvidence).Produces<Evidence>().ProducesProblem(404);
         imports.MapGet("/{id:guid}/method", PreviewMethod).Produces<MethodPreview>().ProducesProblem(404);
         imports.MapPost("/{id:guid}/method", ApplyMethod)

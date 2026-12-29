@@ -17,7 +17,7 @@ export function Failure({ error, retry }: { error: Error; retry?: () => void }) 
     <div role="alert">
       {t(error.message)}{' '}
       {retry && (
-        <button className="under" onClick={retry}>
+        <button type="button" className="under" onClick={retry}>
           {t('retry')}
         </button>
       )}

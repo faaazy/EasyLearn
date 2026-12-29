@@ -24,6 +24,21 @@ internal static partial class ImportEndpoints
             .Select(i => (int?)i.Total).SingleOrDefaultAsync(ct);
         if (total is null) return TypedResults.NotFound();
 
+        return TypedResults.Ok(await ExtractEvidence(id, total.Value, db, ct));
+    }
+
+    private static async Task<IResult> ReadSource(Guid id, int position, LearningDb db, CancellationToken ct)
+    {
+        if (position < 1) return TypedResults.NotFound();
+        var entry = await Rows(db).Where(r => r.ImportId == id && r.Position == position - 1
+                && db.ChatImports.Any(i => i.Id == id && i.NextOffset == i.Total))
+            .Select(r => new Entry(r.Message.ExternalMessageId, r.Message.Role, r.Message.Text))
+            .SingleOrDefaultAsync(ct);
+        return entry is null ? TypedResults.NotFound() : TypedResults.Ok(entry);
+    }
+
+    private static async Task<Evidence> ExtractEvidence(Guid id, int total, LearningDb db, CancellationToken ct)
+    {
         var rows = await Rows(db).Where(r => r.ImportId == id)
             .OrderByDescending(r => r.Position).Take(80)
             .Select(r => new { r.Position, r.Message.ExternalMessageId, r.Message.Role, r.Message.Text })
@@ -47,6 +62,6 @@ internal static partial class ImportEndpoints
                 }
             }
         }
-        return TypedResults.Ok(new Evidence(rows.Length, total.Value, items));
+        return new Evidence(rows.Length, total, items);
     }
 }

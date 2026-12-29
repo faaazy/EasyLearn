@@ -338,6 +338,12 @@ namespace EasyLearn.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("MethodSourcesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
                     b.Property<string>("Note")
                         .IsRequired()
                         .HasColumnType("text");
