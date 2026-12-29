@@ -5,6 +5,7 @@ const api = 'http://127.0.0.1:5181'
 const baseURL = 'http://127.0.0.1:5174'
 export default defineConfig({
   testDir: './e2e',
+  reporter: process.env.GITHUB_ACTIONS ? [['dot'], ['github']] : undefined,
   use: {
     baseURL,
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
