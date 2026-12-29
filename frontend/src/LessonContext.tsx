@@ -3,6 +3,7 @@ import { ListTree, LockKeyhole, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { request, type Course, type Kind, type Message } from './api'
 import { Failure } from './shared'
+import Usage from './Usage'
 import './lesson-context.css'
 
 type Context = Pick<Course, 'studyLanguage' | 'explanationLanguage'> & {
@@ -34,6 +35,8 @@ export default function LessonContext({ conversationId }: { conversationId: stri
 function ContextDialog({ conversationId, close }: { conversationId: string; close: () => void }) {
   const { t } = useTranslation()
   const heading = useId()
+  const [active, setActive] = useState('overview')
+  const tabs = ['overview', 'usage']
   const dialog = useRef<HTMLDialogElement>(null)
   const [data, setData] = useState<Context>()
   const [error, setError] = useState<Error>()
@@ -61,16 +64,40 @@ function ContextDialog({ conversationId, close }: { conversationId: string; clos
         <h3 id={heading}>{t('lessonContext')}</h3>
         <button aria-label={t('close')} onClick={() => dialog.current?.close()}><X size={20} /></button>
       </div>
-      {error ? (
-        <Failure error={error} retry={() => {
-          setError(undefined)
-          setAttempt(attempt + 1)
-        }} />
-      ) : data ? (
-        <ContextDetails data={data} />
-      ) : (
-        <p role="status">{t('loading')}</p>
-      )}
+      <div role="tablist" aria-labelledby={heading} className="context-tabs">
+        {tabs.map((tab) => (
+          <button key={tab} role="tab" id={heading + tab} aria-controls={heading + tab + '-panel'}
+            aria-selected={active === tab} tabIndex={active === tab ? 0 : -1}
+            onClick={() => setActive(tab)}
+            onKeyDown={(event) => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+              event.preventDefault()
+              const next = event.key === 'Home' ? 'overview' : event.key === 'End' ? 'usage'
+                : tab === 'overview' ? 'usage' : 'overview'
+              setActive(next)
+              document.getElementById(heading + next)?.focus()
+            }}>
+            {t(tab)}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={heading + 'overview-panel'} aria-labelledby={heading + 'overview'}
+        hidden={active !== 'overview'} tabIndex={0}>
+        {error ? (
+          <Failure error={error} retry={() => {
+            setError(undefined)
+            setAttempt(attempt + 1)
+          }} />
+        ) : data ? (
+          <ContextDetails data={data} />
+        ) : (
+          <p role="status">{t('loading')}</p>
+        )}
+      </div>
+      <div role="tabpanel" id={heading + 'usage-panel'} aria-labelledby={heading + 'usage'}
+        hidden={active !== 'usage'} tabIndex={0}>
+        {active === 'usage' && <Usage conversationId={conversationId} />}
+      </div>
     </dialog>
   )
 }

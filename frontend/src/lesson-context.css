@@ -35,3 +35,20 @@ dialog.lesson-context {
 .context-details li { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--line) }
 .context-details li strong { color: var(--accent); font-size: .86rem }
 .context-details li p { color: var(--ink) }
+.lesson-context[open] { display: flex; flex-direction: column }
+.context-tabs { display: flex; gap: 4px; background: var(--soft); border-radius: 12px; padding: 4px; margin-bottom: 14px }
+.context-tabs button { flex: 1; padding: 8px; color: var(--muted); font-size: .9rem; border-radius: 9px }
+.context-tabs button[aria-selected=true] { background: var(--paper); color: var(--accent); box-shadow: 0 1px 3px #24100818 }
+.lesson-context [role=tabpanel] { overflow-y: auto; overscroll-behavior: contain }
+.usage { font-size: .9rem; font-variant-numeric: tabular-nums }
+.usage p, .usage dt { color: var(--muted); font-size: .81rem }
+.usage li { padding-block: 14px }
+.usage li + li { border-top: 1px solid var(--line) }
+.usage-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px }
+.usage-title span { font-size: .78rem; font-weight: 580; color: var(--accent); background: var(--soft); border-radius: 8px; padding: 3px 8px }
+.usage-title .completed { color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--paper)) }
+.usage dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px }
+.usage dd { font-weight: 550 }
+@media (max-width: 580px) {
+  .usage dl { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
