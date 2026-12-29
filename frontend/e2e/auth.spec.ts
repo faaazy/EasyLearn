@@ -11,7 +11,7 @@ const course = {
   explanationLanguage: 'ru',
 }
 
-async function profile(page: Page, owner: boolean) {
+async function profile(page: Page, owner: boolean, localApi = false) {
   const context = page.context()
   const email = owner ? 'owner@example.test' : 'other@example.test'
   const id = randomUUID()
@@ -47,9 +47,19 @@ async function profile(page: Page, owner: boolean) {
   await context.route('**/api/**', async (route) => {
     requests++
     const request = route.request()
-    expect(new URL(request.url()).pathname).toBe('/api/courses')
-    expect(request.method()).toBe('GET')
+    const url = new URL(request.url())
     expect(request.headers().authorization).toBe('Bearer ' + token)
+    if (localApi) {
+      // Only Supabase is simulated. The development API uses its isolated test owner.
+      const headers = request.headers()
+      delete headers.authorization
+      url.port = '5181'
+      return route.fulfill({ response: await route.fetch({ url: url.href, headers }) })
+    }
+    if (url.pathname === '/api/activity' && owner)
+      return route.fulfill({ json: { version: 0, recent: null, marks: [], covers: [] } })
+    expect(url.pathname).toBe('/api/courses')
+    expect(request.method()).toBe('GET')
     if (!owner) return route.fulfill({ status: 401 })
     await route.fulfill({ json: [course] })
   })
@@ -187,4 +197,41 @@ test('direct lesson link waits for owner access and closes on API rejection', as
   await expect(page.getByLabel('Электронная почта')).toBeVisible()
   await expect(page.getByText(course.title)).toHaveCount(0)
   expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(owner.refresh)
+})
+
+test('calendar, cover and last conversation survive logout and sync between devices', async ({
+  page, browser, baseURL,
+}) => {
+  const desktop = await profile(page, true, true)
+  await desktop.signIn()
+  const card = page.locator('.courseCard').filter({ hasText: 'English for travel' })
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/activity') && r.request().method() === 'PATCH')
+  await card.getByText('Грамматика').click()
+  expect((await saved).status()).toBe(200)
+  await page.locator('a.brand').click()
+  const phone = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
+  try {
+    const mobile = await phone.newPage()
+    const second = await profile(mobile, true, true)
+    await second.signIn()
+    await mobile.locator('a.brand').click()
+    const tick = (p: Page) => p.locator('.tick').nth(1)
+    await expect(tick(mobile)).toHaveAttribute('aria-pressed', 'false')
+    await tick(page).click()
+    await expect(tick(page)).toHaveAttribute('aria-pressed', 'true')
+    await page.locator('.coverButton').click()
+    await expect(page.locator('.hero.lake')).toBeVisible()
+    await mobile.locator('.coverButton').click()
+    await expect(mobile.getByRole('alert')).toContainText('Данные изменились')
+    await mobile.reload()
+    await expect(tick(mobile)).toHaveAttribute('aria-pressed', 'true')
+    await expect(mobile.locator('.hero.lake h2')).toHaveText('English for travel')
+    await expect(mobile.locator('.hero a')).toHaveAttribute('href', /\/grammar$/)
+    await page.getByRole('button', { name: 'Выйти' }).click()
+    await desktop.signIn()
+    await expect(tick(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.hero.lake a')).toHaveAttribute('href', /\/grammar$/)
+  } finally {
+    await phone.close()
+  }
 })

@@ -41,7 +41,7 @@ public sealed class OwnerAuthTests(PostgresFixture database) : IClassFixture<Pos
     }
 
     [Fact]
-    public async Task ProductionAllowsOnlyTheConfiguredOwnerToReadAndCreateCourses()
+    public async Task ProductionAllowsOnlyTheConfiguredOwnerToReadAndWriteCoursesAndActivity()
     {
         var owner = Guid.NewGuid();
         await using var development = database.CreateApp(owner);
@@ -54,13 +54,16 @@ public sealed class OwnerAuthTests(PostgresFixture database) : IClassFixture<Pos
         await using var app = production.WithWebHostBuilder(builder => Configure(builder, owner, key));
         using var client = app.CreateClient();
         var request = new { title = "Practice", studyLanguage = "en", explanationLanguage = "ru" };
+        var recent = new { type = "recent", courseId = sample.Id, kind = "lesson" };
 
         async Task RejectAsync(string? token)
         {
             client.DefaultRequestHeaders.Authorization = token is null ? null : new("Bearer", token);
             using var read = await client.GetAsync(Courses);
             using var write = await client.PostAsJsonAsync(Courses, request);
-            Assert.All([read, write], response =>
+            using var activity = await client.GetAsync("/api/activity");
+            using var edit = await client.PatchAsJsonAsync("/api/activity", recent);
+            Assert.All([read, write, activity, edit], response =>
             {
                 Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
                 Assert.True(response.Headers.CacheControl?.NoStore);
@@ -77,6 +80,8 @@ public sealed class OwnerAuthTests(PostgresFixture database) : IClassFixture<Pos
         await RejectAsync(Token(otherKey, owner));
 
         client.DefaultRequestHeaders.Authorization = new("Bearer", Token(key, owner));
+        (await client.PatchAsJsonAsync("/api/activity", recent)).EnsureSuccessStatusCode();
+        (await client.GetAsync("/api/activity")).EnsureSuccessStatusCode();
         using var created = await client.PostAsJsonAsync(Courses, request);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.True(created.Headers.CacheControl?.NoStore);

@@ -1,4 +1,4 @@
-import { activityStorage } from './session'
+import type { Activity } from './activity'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
@@ -12,10 +12,6 @@ import {
 import { useTranslation } from 'react-i18next'
 import { kinds, type Course, type Conversation, type Kind } from './api'
 import './today.css'
-
-export function coverFor(id: string) {
-  return activityStorage.getItem('cover/' + id) === 'lake' ? 'lake' : 'london'
-}
 
 export function Book({ course, kind }: { course: Course; kind: Kind }) {
   const { t } = useTranslation()
@@ -58,10 +54,11 @@ export function Book({ course, kind }: { course: Course; kind: Kind }) {
 }
 
 function dateKey(day: Date) {
-  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].join('-')
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()]
+    .map((n) => String(n).padStart(2, '0')).join('-')
 }
 
-function useProgress(courseId: string) {
+function useProgress(courseId: string, activity: Activity) {
   const [day, setDay] = useState(() => new Date())
   useEffect(() => {
     const update = () => setDay(new Date())
@@ -75,12 +72,10 @@ function useProgress(courseId: string) {
       window.removeEventListener('storage', update)
     }
   }, [day])
-  const key = (date: Date, kind: Kind) => 'done/' + courseId + '/' + dateKey(date) + '/' + kind
-  const done = (date: Date, kind: Kind) => activityStorage.getItem(key(date, kind)) === '1'
+  const done = (date: Date, kind: Kind) => activity.done({ courseId, day: dateKey(date), kind })
   const toggle = (kind: Kind) => {
     const now = new Date()
-    if (done(now, kind)) activityStorage.removeItem(key(now, kind))
-    else activityStorage.setItem(key(now, kind), '1')
+    activity.change({ type: 'mark', courseId, kind, day: dateKey(now), done: !done(now, kind) })
     setDay(now)
   }
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -101,16 +96,18 @@ function useProgress(courseId: string) {
 export default function Today({
   course,
   kind,
+  activity,
   threads,
 }: {
   course: Course
   kind: Kind
+  activity: Activity
   threads: Conversation[]
 }) {
   const { t, i18n } = useTranslation()
   const [selected, select] = useState(kind)
-  const [cover, setCover] = useState(() => coverFor(course.id))
-  const { day, week, toggle, done } = useProgress(course.id)
+  const cover = activity.coverFor(course.id)
+  const { day, week, toggle, done } = useProgress(course.id, activity)
   const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
     date.toLocaleDateString(i18n.language, options)
   const task = (k: Kind) => threads.find((thread) => thread.kind === k)?.lastTask || t(k + 'Hint')
@@ -179,6 +176,7 @@ export default function Today({
             <div key={k} className="task" data-selected={k === selected}>
               <button
                 className="tick"
+                disabled={activity.save.isPending}
                 aria-label={t('mark') + ' · ' + t(k)}
                 aria-pressed={done(day, k)}
                 onClick={() => toggle(k)}
@@ -211,12 +209,12 @@ export default function Today({
           </div>
           <button
             className="coverButton"
+            disabled={activity.save.isPending}
             aria-label={t('cover')}
             title={t('cover')}
             onClick={() => {
               const next = cover === 'lake' ? 'london' : 'lake'
-              activityStorage.setItem('cover/' + course.id, next)
-              setCover(next)
+              activity.change({ type: 'cover', courseId: course.id, cover: next })
             }}
           >
             <Images size={18} />

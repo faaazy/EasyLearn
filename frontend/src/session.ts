@@ -3,8 +3,6 @@ export const project = import.meta.env.VITE_SUPABASE_URL as string | undefined
 export const publishable = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 export const secured = project !== undefined || publishable !== undefined
 
-export const activityStorage = secured ? sessionStorage : localStorage
-
 type Access = { token: string; abort: AbortController; denied: () => void }
 let access: Access | undefined
 
@@ -36,8 +34,9 @@ export function authorization() {
 }
 
 export function clearPrivateData() {
-  for (const key of Object.keys(sessionStorage))
-    if (key.startsWith('pending/')) sessionStorage.removeItem(key)
-  for (const key of Object.keys(activityStorage))
-    if (key === 'recent' || key.startsWith('cover/') || key.startsWith('done/')) activityStorage.removeItem(key)
+  // Also remove legacy activity keys left by earlier protected builds.
+  for (const key of Object.keys(sessionStorage)) {
+    if (key === 'recent' || ['pending/', 'cover/', 'done/'].some(prefix => key.startsWith(prefix)))
+      sessionStorage.removeItem(key)
+  }
 }

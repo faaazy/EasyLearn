@@ -23,6 +23,32 @@ namespace EasyLearn.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("EasyLearn.Api.Data.ActivityMark", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "ConversationId", "Day");
+
+                    b.ToTable("ActivityMarks", "learning");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.AiUsageLog", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -238,6 +264,33 @@ namespace EasyLearn.Api.Migrations
                     b.ToTable("Courses", "learning");
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.CourseCover", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Cover")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "CourseId");
+
+                    b.ToTable("CourseCovers", "learning");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.ImportEntry", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -406,6 +459,45 @@ namespace EasyLearn.Api.Migrations
                     b.ToTable("Messages", "learning");
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.OwnerActivity", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EditVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("RecentConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId");
+
+                    b.HasIndex("OwnerId", "RecentConversationId");
+
+                    b.ToTable("OwnerActivities", "learning");
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.ActivityMark", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.AiUsageLog", b =>
                 {
                     b.HasOne("EasyLearn.Api.Data.Conversation", null)
@@ -446,6 +538,15 @@ namespace EasyLearn.Api.Migrations
                     b.HasOne("EasyLearn.Api.Data.ChatImport", null)
                         .WithMany()
                         .HasForeignKey("OwnerId", "TaskImportId");
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.CourseCover", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Course", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.ImportEntry", b =>
@@ -489,6 +590,15 @@ namespace EasyLearn.Api.Migrations
                         .HasForeignKey("OwnerId", "ConversationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.OwnerActivity", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Conversation", "RecentConversation")
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "RecentConversationId");
+
+                    b.Navigation("RecentConversation");
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.Conversation", b =>

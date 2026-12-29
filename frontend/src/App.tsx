@@ -1,8 +1,9 @@
-import { activityStorage } from './session'
+import { secured } from './session'
+import { useActivity, type Activity } from './activity'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
-import Today, { Book, coverFor } from './Today'
+import Today, { Book } from './Today'
 import { Header } from './Header'
 import { useTranslation } from 'react-i18next'
 import { kinds, request, type Course, type Conversation } from './api'
@@ -10,7 +11,7 @@ import { Badge, Failure } from './shared'
 import ImportPage from './import/ImportPage'
 import Workspace from './Workspace'
 
-function Courses({ courses }: { courses: Course[] }) {
+function Courses({ courses, coverFor }: { courses: Course[]; coverFor: Activity['coverFor'] }) {
   const { t, i18n } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
   const client = useQueryClient()
@@ -115,23 +116,28 @@ export default function App({ signOut }: { signOut?: () => void }) {
   const courses = useQuery({
     queryKey: ['courses'],
     enabled: !importing,
+    refetchOnWindowFocus: secured,
     queryFn: ({ signal }) => request<Course[]>('courses', 'GET', undefined, signal),
   })
-  const [recent, lastKind] = (activityStorage.getItem('recent') || '').split('/')
+  const activity = useActivity(!importing)
+  const { query, save } = activity
+  const recent = activity.recent?.courseId
+  const lastKind = activity.recent?.kind
   const previous = courses.data?.find((c) => c.id === recent) ?? courses.data?.[0]
   const course = today ? previous : courses.data?.find((c) => c.id === id)
   const kind =
     kinds.find((k) => k === (today && course?.id === recent ? lastKind : branch)) ?? 'lesson'
   const threads = useQuery({
     queryKey: ['threads', course?.id],
-    enabled: !importing && !!course,
+    enabled: !importing && !!course && (!today || !secured || !!query.data),
     queryFn: ({ signal }) =>
       request<Conversation[]>('courses/' + course!.id + '/conversations', 'GET', undefined, signal),
   })
-  useEffect(() => {
-    if (page === 'courses' && course) activityStorage.setItem('recent', course.id + '/' + kind)
-  }, [course, kind, page])
   const active = threads.data?.find((x) => x.kind === kind)
+  const opened = page === 'courses' && active ? course?.id : undefined
+  useEffect(() => {
+    if (opened) activity.change({ type: 'recent', courseId: opened, kind })
+  }, [opened, kind])
   return (
     <>
       <Header
@@ -142,20 +148,26 @@ export default function App({ signOut }: { signOut?: () => void }) {
         lastKind={course && !importing ? kind : (kinds.find((k) => k === lastKind) ?? 'lesson')}
       />
       <main className="shell">
+        {!importing && query.isRefetchError && <Failure error={query.error} retry={query.refetch} />}
+        {!importing && save.error && <Failure error={save.error} />}
         {importing ? (
           <ImportPage />
         ) : courses.isPending ? (
           <p>{t('loading')}</p>
-        ) : courses.isError ? (
+        ) : courses.isError && !courses.data ? (
           <Failure error={courses.error} retry={courses.refetch} />
+        ) : secured && query.isPending ? (
+          <p>{t('loading')}</p>
+        ) : secured && query.isError && !query.data ? (
+          <Failure error={query.error} retry={query.refetch} />
         ) : !course ? (
-          <Courses courses={courses.data} />
+          <Courses coverFor={activity.coverFor} courses={courses.data} />
         ) : threads.isPending ? (
           <p>{t('loading')}</p>
         ) : threads.isError ? (
           <Failure error={threads.error} retry={threads.refetch} />
         ) : today ? (
-          <Today key={course.id} course={course} kind={kind} threads={threads.data} />
+          <Today activity={activity} key={course.id + kind} course={course} kind={kind} threads={threads.data} />
         ) : active ? (
           <Workspace key={course.id} course={course} active={active} />
         ) : (
