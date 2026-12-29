@@ -9,13 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IAiGateway, DemoGateway>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
-builder.Services.AddScoped(provider =>
-{
-    var config = provider.GetRequiredService<IConfiguration>();
-    var development = provider.GetRequiredService<IHostEnvironment>().IsDevelopment();
-    return new CurrentOwner(development && Guid.TryParse(config["DevelopmentOwnerId"], out var id)
-        ? id : Guid.Empty);
-});
+OwnerAccess.Register(builder.Services);
 builder.Services.AddDbContext<LearningDb>((provider, options) =>
 {
     var config = provider.GetRequiredService<IConfiguration>();
@@ -30,6 +24,9 @@ app.UseExceptionHandler(error => error.Run(context =>
         .ExecuteAsync(context)));
 app.UseStatusCodePages(context =>
     ApiError.ForStatus(context.HttpContext.Response.StatusCode).ExecuteAsync(context.HttpContext));
+
+app.UseAuthentication();
+app.Use(OwnerAccess.RequireOwner);
 
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthStatus("live")));
 app.MapGet("/health/ready", async (LearningDb db, CancellationToken ct) =>
@@ -50,15 +47,6 @@ if (app.Environment.IsDevelopment())
 }
 
 var api = app.MapGroup("/api").ProducesProblem(401);
-api.AddEndpointFilter((context, next) =>
-{
-    context.HttpContext.Response.Headers.CacheControl = "no-store";
-    var owner = context.HttpContext.RequestServices.GetRequiredService<CurrentOwner>();
-    return owner.Id == Guid.Empty
-        ? ValueTask.FromResult<object?>(Results.Unauthorized())
-        : next(context);
-});
-
 api.MapCourses();
 api.MapMessages();
 api.MapImports();
