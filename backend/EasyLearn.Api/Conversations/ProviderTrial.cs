@@ -37,7 +37,7 @@ internal sealed class ProviderTrial(LessonContext context, TrialBudget budget, F
             {
                 response = await invoke(route, new TrialRequest(json, budget.MaxOutputTokens), ct);
                 ct.ThrowIfCancellationRequested();
-                var reply = JsonSerializer.Deserialize<Reply>(response.Json);
+                var reply = JsonSerializer.Deserialize<Reply>(response.Json, ReplyOptions);
                 if (reply?.Task is { Length: <= 4000 } task && !string.IsNullOrWhiteSpace(task)
                     && !task.Contains('\0'))
                     return new(status = TrialStatus.Completed, task);
@@ -72,6 +72,12 @@ internal sealed class ProviderTrial(LessonContext context, TrialBudget budget, F
         await recordUsage(new(route.Model, "ContinueLesson", 0, TrialStatus.Blocked, 0, 0, 0m));
         return new(TrialStatus.Blocked);
     }
+
+    private static readonly JsonSerializerOptions ReplyOptions = new()
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
 
     private sealed record Reply(string Task);
 }

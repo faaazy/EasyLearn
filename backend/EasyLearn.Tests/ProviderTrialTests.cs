@@ -51,6 +51,8 @@ public class ProviderTrialTests
 
     [Theory]
     [InlineData("invalid")]
+    [InlineData("""{"Task":"next","Task":"replace"}""")]
+    [InlineData("""{"Task":"next","command":"unexpected"}""")]
     [InlineData("{}")]
     [InlineData("""{"Task":" "}""")]
     public async Task RejectsMalformedReplyWithoutRetry(string json)
