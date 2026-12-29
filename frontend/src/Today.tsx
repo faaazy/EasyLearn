@@ -1,3 +1,4 @@
+import { activityStorage } from './session'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
@@ -13,7 +14,7 @@ import { kinds, type Course, type Conversation, type Kind } from './api'
 import './today.css'
 
 export function coverFor(id: string) {
-  return localStorage.getItem('cover/' + id) === 'lake' ? 'lake' : 'london'
+  return activityStorage.getItem('cover/' + id) === 'lake' ? 'lake' : 'london'
 }
 
 export function Book({ course, kind }: { course: Course; kind: Kind }) {
@@ -75,11 +76,11 @@ function useProgress(courseId: string) {
     }
   }, [day])
   const key = (date: Date, kind: Kind) => 'done/' + courseId + '/' + dateKey(date) + '/' + kind
-  const done = (date: Date, kind: Kind) => localStorage.getItem(key(date, kind)) === '1'
+  const done = (date: Date, kind: Kind) => activityStorage.getItem(key(date, kind)) === '1'
   const toggle = (kind: Kind) => {
     const now = new Date()
-    if (done(now, kind)) localStorage.removeItem(key(now, kind))
-    else localStorage.setItem(key(now, kind), '1')
+    if (done(now, kind)) activityStorage.removeItem(key(now, kind))
+    else activityStorage.setItem(key(now, kind), '1')
     setDay(now)
   }
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -214,7 +215,7 @@ export default function Today({
             title={t('cover')}
             onClick={() => {
               const next = cover === 'lake' ? 'london' : 'lake'
-              localStorage.setItem('cover/' + course.id, next)
+              activityStorage.setItem('cover/' + course.id, next)
               setCover(next)
             }}
           >

@@ -1,0 +1,124 @@
+import { useEffect, useState, type ComponentProps } from 'react'
+import { AuthClient, type Session } from '@supabase/auth-js'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import App from './App'
+import SignIn from './SignIn'
+import { Failure as ConnectionFailure } from './shared'
+import { request, type Course } from './api'
+import { clearPrivateData, endSession, project, publishable, refreshToken, startSession } from './session'
+
+type Failure = ComponentProps<typeof SignIn>['error']
+type GateState = { client?: QueryClient; busy: boolean; error?: Failure; signingOut?: boolean }
+
+function configure() {
+  if (!project || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(project) ||
+      !publishable?.startsWith('sb_publishable_')) return
+  // Isolate SDK broadcasts between tabs that have independent sessionStorage.
+  const key = 'easylearn:' + project
+  const tab = sessionStorage.getItem(key) ?? crypto.randomUUID()
+  sessionStorage.setItem(key, tab)
+  return new AuthClient({
+    url: project + '/auth/v1',
+    headers: { apikey: publishable },
+    storage: sessionStorage,
+    storageKey: key + ':' + tab,
+    persistSession: true,
+    detectSessionInUrl: false,
+    autoRefreshToken: true,
+    fetch: (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15000) }),
+  })
+}
+
+const auth = configure()
+let active: { id: string; client: QueryClient; verified: boolean } | undefined
+let leaving = false
+
+export default function AuthGate({ createClient }: { createClient: () => QueryClient }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<GateState>({ busy: true })
+
+  function reset(error?: Failure) {
+    endSession()
+    active?.client.clear()
+    active = undefined
+    clearPrivateData()
+    setState({ busy: false, error })
+  }
+
+  async function leave(error?: Failure) {
+    if (leaving) return
+    leaving = true
+    reset(error)
+    setState({ busy: true, error, signingOut: true })
+    history.replaceState(null, '', location.pathname + '#/')
+    try {
+      await auth?.signOut({ scope: 'local' })
+    } finally {
+      leaving = false
+      setState({ busy: false, error })
+    }
+  }
+
+  function verify(client: QueryClient) {
+    setState({ busy: true })
+    // Supabase authenticates the account. Only the API can grant access to this workspace.
+    void request<Course[]>('courses').then(courses => {
+      if (active?.client !== client) return
+      active.verified = true
+      client.setQueryData(['courses'], courses)
+      setState({ busy: false, client })
+    }).catch(() => {
+      if (active?.client === client) setState({ busy: false, error: 'unavailable' })
+    })
+  }
+
+  useEffect(() => {
+    if (!auth) return
+    const { data } = auth.onAuthStateChange((event, session: Session | null) => {
+      if (leaving) return
+      if (!session) {
+        reset(active ? 'expired' : undefined)
+        return
+      }
+      if (active?.id === session.user.id) {
+        refreshToken(session.access_token)
+        return
+      }
+      if (active) reset()
+      const client = createClient()
+      active = { id: session.user.id, client, verified: false }
+      startSession(session.access_token, () => void leave(!active?.verified && event === 'SIGNED_IN' ? 'denied' : 'expired'))
+      verify(client)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [createClient])
+
+  async function submit(email: string, password: string) {
+    if (!auth || state.busy) return
+    setState({ busy: true })
+    try {
+      const { error } = await auth.signInWithPassword({ email, password })
+      if (error) setState({ busy: false, error: error.status === 400 ? 'invalid' : 'unavailable' })
+    } catch {
+      setState({ busy: false, error: 'unavailable' })
+    }
+  }
+
+  if (state.signingOut) return <p role="status">{t('loading')}</p>
+  if (!auth) return <SignIn error="config" busy={false} onSubmit={submit} />
+  if (state.client) return (
+    <QueryClientProvider client={state.client}>
+      <App signOut={() => void leave()} />
+    </QueryClientProvider>
+  )
+  if (active) return (
+    <main className="session-check panel">
+      {state.busy ? <p role="status">{t('loading')}</p> : (
+        <ConnectionFailure error={new Error('unavailable')} retry={() => active && verify(active.client)} />
+      )}
+      <button className="under" onClick={() => void leave()}>{t('signOut')}</button>
+    </main>
+  )
+  return <SignIn busy={state.busy} error={state.error} onSubmit={submit} />
+}

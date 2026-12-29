@@ -9,18 +9,20 @@ import {
   PanelLeft,
   Sun,
   Monitor,
+  LogOut,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Course, Kind } from './api'
 
 type Props = {
+  signOut?: () => void
   today: boolean
   importing?: boolean
   recent?: Course
   lastKind?: Kind
 }
 
-export function Header({ today, importing, recent, lastKind }: Props) {
+export function Header({ signOut, today, importing, recent, lastKind }: Props) {
   const { t, i18n } = useTranslation()
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   const [collapsed, setCollapsed] = useState(false)
@@ -59,10 +61,10 @@ export function Header({ today, importing, recent, lastKind }: Props) {
             </a>
           </div>
         )}
-        <span className="local">
+        {!signOut && <span className="local">
           <Monitor size={17} />
           {t('local')}
-        </span>
+        </span>}
       </div>
       <div className="toolbar">
         <button
@@ -102,6 +104,11 @@ export function Header({ today, importing, recent, lastKind }: Props) {
         >
           {dark ? <Sun size={21} /> : <Moon size={20} />}
         </button>
+        {signOut && (
+          <button className="theme" onClick={signOut} title={t('signOut')} aria-label={t('signOut')}>
+            <LogOut size={20} />
+          </button>
+        )}
       </div>
     </header>
   )

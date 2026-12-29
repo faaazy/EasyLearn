@@ -3,7 +3,12 @@ import { defineConfig } from '@playwright/test'
 
 const api = 'http://127.0.0.1:5181'
 const baseURL = 'http://127.0.0.1:5174'
+const authURL = 'http://127.0.0.1:5175'
 export default defineConfig({
+  projects: [
+    { name: 'demo', testIgnore: '**/auth.spec.ts' },
+    { name: 'auth', testMatch: '**/auth.spec.ts', use: { baseURL: authURL } },
+  ],
   testDir: './e2e',
   reporter: process.env.GITHUB_ACTIONS ? [['dot'], ['github']] : undefined,
   use: {
@@ -11,6 +16,15 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
   webServer: [
+    {
+      command: 'npx vite build --outDir node_modules/.auth-build && npx vite preview --outDir node_modules/.auth-build --host 127.0.0.1 --port 5175 --strictPort --bypass-lock',
+      url: authURL,
+      env: {
+        VITE_SUPABASE_URL: 'https://sample.supabase.co',
+        VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+      },
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 3000 },
+    },
     {
       command: 'dotnet run --no-launch-profile --project ../backend/EasyLearn.Api',
       env: {

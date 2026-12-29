@@ -1,3 +1,4 @@
+import { activityStorage } from './session'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
@@ -97,7 +98,7 @@ function Courses({ courses }: { courses: Course[] }) {
   )
 }
 
-export default function App() {
+export default function App({ signOut }: { signOut?: () => void }) {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
     const changed = () => {
@@ -116,7 +117,7 @@ export default function App() {
     enabled: !importing,
     queryFn: ({ signal }) => request<Course[]>('courses', 'GET', undefined, signal),
   })
-  const [recent, lastKind] = (localStorage.getItem('recent') || '').split('/')
+  const [recent, lastKind] = (activityStorage.getItem('recent') || '').split('/')
   const previous = courses.data?.find((c) => c.id === recent) ?? courses.data?.[0]
   const course = today ? previous : courses.data?.find((c) => c.id === id)
   const kind =
@@ -128,12 +129,13 @@ export default function App() {
       request<Conversation[]>('courses/' + course!.id + '/conversations', 'GET', undefined, signal),
   })
   useEffect(() => {
-    if (page === 'courses' && course) localStorage.setItem('recent', course.id + '/' + kind)
+    if (page === 'courses' && course) activityStorage.setItem('recent', course.id + '/' + kind)
   }, [course, kind, page])
   const active = threads.data?.find((x) => x.kind === kind)
   return (
     <>
       <Header
+        signOut={signOut}
         today={today}
         importing={importing}
         recent={importing ? previous : (course ?? previous)}
