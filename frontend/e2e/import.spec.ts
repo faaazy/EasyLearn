@@ -184,3 +184,66 @@ test('the import route needs no API, even when opened directly', async ({ page }
   await expect(page.locator('.import-message')).toHaveCount(4)
   expect(apiRequests).toEqual([])
 })
+
+test('save only the selected branch, retry a lost response and reopen after reload', async ({ page }) => {
+  await openImport(page)
+  const posts: string[] = []
+  let lost = false
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') posts.push(request.postData() || '')
+    if (!lost && request.url().endsWith('/batches')) {
+      lost = true
+      const result = await route.fetch()
+      expect(result.ok()).toBe(true)
+      return route.abort()
+    }
+    await route.continue()
+  })
+  const button = (name: string) => page.getByRole('button', { name })
+  await button('Открыть пример').click()
+  await button(hotel).click()
+  await button('Сохранить в курс').click()
+  await expect(button('Подтвердить сохранение')).toBeEnabled()
+  expect(posts).toHaveLength(0)
+  await button('Подтвердить сохранение').click()
+  await button('Повторить').click()
+  await expect(page.getByText('Ветка сохранена в курсе', { exact: false })).toBeVisible()
+  expect(lost).toBe(true)
+  expect(posts.join('')).toContain('Повтори фразу')
+  expect(posts.join('')).not.toMatch(/voucher|Oxford|platform nine|Билеты на поезд|mapping/)
+  await page.reload()
+  await button('Сохранённые ветки').click()
+  await button('Повтори фразу').click()
+  const messages = page.locator('.import-message')
+  await expect(messages).toHaveCount(4)
+  await expect(messages.last()).toContainText('Повтори фразу')
+})
+
+test('incomplete history requires explicit consent and is paged in order', async ({ page }) => {
+  await openImport(page)
+  const mapping = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [
+    String(i), {
+      parent: i ? String(i - 1) : 'missing',
+      message: { id: String(i), author: { role: 'user' }, content: { parts: ['Step ' + i] } },
+    },
+  ]))
+  await paste(page, JSON.stringify({ id: 'steps', title: 'Steps', mapping, current_node: '50' }))
+  const button = (name: string) => page.getByRole('button', { name })
+  await button('Steps').click()
+  await button('Сохранить в курс').click()
+  await expect(button('Подтвердить сохранение')).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Согласен сохранить неполную историю' }).check()
+  await button('Подтвердить сохранение').click()
+  await expect(page.getByText('Ветка сохранена в курсе', { exact: false })).toBeVisible()
+  await button('Очистить').click()
+  await button('Сохранённые ветки').click()
+  await button('Step 50').click()
+  await expect(page.getByText('Неполная история', { exact: true })).toBeVisible()
+  const messages = page.locator('.import-message')
+  await expect(messages).toHaveCount(40)
+  await button('Показать предыдущие').click()
+  await expect(messages).toHaveCount(51)
+  await expect(messages.first()).toContainText('Step 0')
+  await expect(messages.last()).toContainText('Step 50')
+})

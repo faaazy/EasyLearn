@@ -47,10 +47,7 @@ internal static class MessageEndpoints
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Serialize only writers to this branch. After the lock, a retry sees the committed pair.
-        await db.Database.ExecuteSqlAsync($"""
-            SELECT 1 FROM learning."ConversationStates"
-            WHERE "OwnerId" = {db.OwnerId} AND "ConversationId" = {id} FOR UPDATE
-            """, ct);
+        await db.LockConversationStateAsync(id, ct);
         var conversation = await db.Conversations.Include(c => c.State).Include(c => c.Course)
             .SingleOrDefaultAsync(c => c.Id == id, ct);
         if (conversation is null)

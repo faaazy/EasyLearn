@@ -9,7 +9,7 @@ export default function Memory({ courseId }: { courseId: string }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const path = 'courses/' + courseId + '/profile'
-  const [draft, setDraft] = useState<Partial<Profile>>({})
+  const [draft, setDraft] = useState<Partial<Profile> & { expectedMethod?: string }>({})
   const profile = useQuery({
     queryKey: [path],
     queryFn: ({ signal }) => request<Profile>(path, 'GET', undefined, signal),
@@ -21,6 +21,7 @@ export default function Memory({ courseId }: { courseId: string }) {
       setDraft({})
     },
   })
+  const conflict = save.error?.message === 'conflict' && draft.method !== undefined
   if (profile.isPending) return <p>{t('loading')}</p>
   if (profile.isError) return <Failure error={profile.error} retry={profile.refetch} />
   return (
@@ -28,7 +29,7 @@ export default function Memory({ courseId }: { courseId: string }) {
       className="memoryFields"
       onSubmit={(event) => {
         event.preventDefault()
-        save.mutate()
+        if (!conflict && !save.isPending) save.mutate()
       }}
     >
       {(['method', 'note'] as const).map((field) => (
@@ -40,8 +41,12 @@ export default function Memory({ courseId }: { courseId: string }) {
             value={draft[field] ?? profile.data[field]}
             disabled={save.isPending}
             onChange={(event) => {
-              save.reset()
-              setDraft({ ...draft, [field]: event.target.value })
+              if (!conflict) save.reset()
+              // Compare against the method shown when editing began, even after a refetch.
+              const expectedMethod = field === 'method'
+                ? draft.expectedMethod ?? profile.data.method
+                : draft.expectedMethod
+              setDraft({ ...draft, expectedMethod, [field]: event.target.value })
             }}
           />
         </label>
@@ -51,12 +56,25 @@ export default function Memory({ courseId }: { courseId: string }) {
           <Check size={18} /> {t('saved')}
         </span>
       ) : (
-        <button className="primary" disabled={!Object.keys(draft).length || save.isPending}>
+        <button className="primary" disabled={!Object.keys(draft).length || save.isPending || conflict}>
           <Save size={17} />
           {t('save')}
         </button>
       )}
-      {save.error && <Failure error={save.error} />}
+      {conflict ? (
+        <div role="alert">
+          <p>{t('methodConflict')}</p>
+          <button type="button" className="under" disabled={profile.isFetching}
+            onClick={async () => {
+              const latest = await profile.refetch()
+              if (!latest.isSuccess) return
+              setDraft((current) => current.note === undefined ? {} : { note: current.note })
+              save.reset()
+            }}>
+            {t('discardMethod')}
+          </button>
+        </div>
+      ) : save.error && <Failure error={save.error} />}
     </form>
   )
 }

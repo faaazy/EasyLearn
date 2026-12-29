@@ -6,7 +6,8 @@ async function createCourse(page: Page, name: string) {
   await page.getByLabel('Название курса').fill(name)
   await page.getByLabel('Язык объяснений').selectOption('en')
   await page.getByText('Создать курс').click()
-  await expect(page.getByRole('heading', { name })).toBeVisible()
+  // The course catalogue may still show a card with the same title.
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
 }
 
 test('shared profile, separate branches, lost acknowledgement and resume', async ({ page }) => {
@@ -18,6 +19,9 @@ test('shared profile, separate branches, lost acknowledgement and resume', async
   await expect(page.getByRole('status')).toHaveText('Сохранено')
   await page.getByText('Грамматика', { exact: true }).click()
 
+  // A late first history read can acknowledge the committed message before retry.
+  const grammar = page.getByRole('log', { name: 'Грамматика' })
+  await expect(grammar.getByText('Напишите первую реплику на английском.')).toBeVisible()
   const ids: string[] = []
   await page.route('**/messages', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
@@ -29,8 +33,12 @@ test('shared profile, separate branches, lost acknowledgement and resume', async
   })
   await page.getByLabel('Напишите сообщение…').fill('One train ticket')
   await page.getByRole('button', { name: 'Отправить' }).click()
-  await page.getByRole('button', { name: 'Повторить' }).click()
-  await expect(page.getByText('Демо-ответ')).toHaveCount(1)
+  const retry = page.getByRole('button', { name: 'Повторить' })
+  await expect(retry).toBeVisible()
+  await retry.click()
+  await expect(grammar.getByText('Демо-ответ')).toHaveCount(1)
+  await expect(page.getByLabel('Напишите сообщение…')).toBeEditable()
+  await page.unroute('**/messages')
   expect(ids).toEqual([expect.any(String), ids[0]])
   await page.reload()
   await expect(page.getByText('One train ticket')).toHaveCount(1)
@@ -43,14 +51,14 @@ test('shared profile, separate branches, lost acknowledgement and resume', async
   await expect(page.locator('.chat h2')).toHaveText('Грамматика')
   for (const name of ['Разговорная практика', 'Основной урок']) {
     await page.locator('.threads').getByText(name).click()
-    await expect(page.getByText('Напишите первую реплику на английском.')).toBeVisible()
+    await expect(page.getByRole('log', { name }).getByText('Напишите первую реплику на английском.')).toBeVisible()
     await expect(page.getByText('One train ticket')).toHaveCount(0)
     await expect(page.getByLabel('Общая заметка')).toHaveValue('Weekend in London')
   }
   await createCourse(page, 'New subject')
   await expect(page.getByLabel('Общая заметка')).toHaveValue('')
   await page.getByText('Грамматика', { exact: true }).click()
-  await expect(page.getByText('Напишите первую реплику на английском.')).toBeVisible()
+  await expect(grammar.getByText('Напишите первую реплику на английском.')).toBeVisible()
 })
 
 test('interrupted send survives reload and stays in its own branch', async ({ page }) => {

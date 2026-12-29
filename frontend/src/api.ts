@@ -1,7 +1,7 @@
 export type Course = { id: string; title: string; studyLanguage: 'en'; explanationLanguage: 'ru' | 'en' }
 export const kinds = ['lesson', 'grammar', 'speaking'] as const
 export type Kind = (typeof kinds)[number]
-export type Conversation = { id: string; kind: Kind; lastTask: string | null }
+export type Conversation = { id: string; kind: Kind; lastTask: string | null; taskImportId?: string | null }
 export type Profile = { method: string; note: string }
 export type Message = {
   id: string

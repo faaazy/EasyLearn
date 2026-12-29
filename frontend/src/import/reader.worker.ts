@@ -8,7 +8,7 @@ export type Request =
 
 export type Summary = Pick<Chat, 'title' | 'date'> & { index: number }
 export type Selection = Summary &
-  Pick<Chat, 'branches' | 'active'> &
+  Pick<Chat, 'id' | 'branches' | 'active'> &
   ReturnType<typeof preview> & { branch: string }
 export type Reply =
   | { type: 'ready'; list: Summary[] }
@@ -38,6 +38,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
         type: 'preview',
         selected: {
           ...summary(chat, data.index),
+          id: chat.id,
           active: chat.active,
           branches: chat.branches,
           branch,

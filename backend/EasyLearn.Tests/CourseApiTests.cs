@@ -43,12 +43,41 @@ public sealed class CourseApiTests(PostgresFixture database) : IClassFixture<Pos
         var courses = openApi.GetProperty("paths").GetProperty(Courses);
         Assert.True(courses.TryGetProperty("get", out _));
         Assert.True(courses.TryGetProperty("post", out _));
+        var method = openApi.GetProperty("paths").GetProperty("/api/imports/{id}/method");
+        Assert.True(method.GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
+        var responses = method.GetProperty("post").GetProperty("responses");
+        foreach (var status in new[] { "204", "400", "404", "409" })
+            Assert.True(responses.TryGetProperty(status, out _));
 
         var sample = Assert.Single(await Get<Course[]>(client, Courses));
         Assert.Equal("en", sample.StudyLanguage);
         Assert.False(string.IsNullOrWhiteSpace(sample.Title));
         var branches = await Get<Conversation[]>(client, Conversations(sample));
         Assert.Equal(["grammar", "lesson", "speaking"], branches.Select(c => c.Kind).Order());
+    }
+
+    [Fact]
+    public async Task CourseRequestIdIsScopedToOwnerAndSafeToRetryConcurrently()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var request = new
+        {
+            title = "Practice", studyLanguage = "en", explanationLanguage = "ru", clientRequestId = Guid.NewGuid()
+        };
+        var replies = await Task.WhenAll(client.PostAsJsonAsync(Courses, request), client.PostAsJsonAsync(Courses, request));
+        Assert.All(replies, reply => Assert.Equal(HttpStatusCode.Created, reply.StatusCode));
+        var course = await Read<Course>(replies[0]);
+        Assert.Equal(course, await Read<Course>(replies[1]));
+        var changed = await client.PostAsJsonAsync(Courses, request with { explanationLanguage = "en" });
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        var empty = await client.PostAsJsonAsync(Courses, request with { clientRequestId = Guid.Empty });
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(course, Assert.Single(await Get<Course[]>(client, Courses), c => c.Title == request.title));
+
+        await using var other = database.CreateApp();
+        using var stranger = other.CreateClient();
+        Assert.NotEqual(course.Id, (await Read<Course>(await stranger.PostAsJsonAsync(Courses, request))).Id);
     }
 
     [Fact]
@@ -74,6 +103,24 @@ public sealed class CourseApiTests(PostgresFixture database) : IClassFixture<Pos
         var saved = await client.GetAsync(path);
         Assert.True(saved.Headers.CacheControl?.NoStore);
         Assert.Equal(expected, await Read<Profile>(saved));
+    }
+
+    [Fact]
+    public async Task ProfilePatchChecksExpectedMethodOnlyWhenWritingTheMethod()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var path = ProfileUrl(await CreateCourse(client));
+        var original = new { expectedMethod = "", method = "Short dialogues", note = "Daily" };
+        (await client.PatchAsJsonAsync(path, original)).EnsureSuccessStatusCode();
+        var stale = await client.PatchAsJsonAsync(path, original with { method = "Stale", note = "Overwrite" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(new Profile(original.method, original.note), await Get<Profile>(client, path));
+
+        var note = await client.PatchAsJsonAsync(path, new { expectedMethod = "", note = "Weekly" });
+        Assert.Equal(new Profile(original.method, "Weekly"), await Read<Profile>(note));
+        var method = await client.PatchAsJsonAsync(path, new { expectedMethod = original.method, method = "" });
+        Assert.Equal(new Profile("", "Weekly"), await Read<Profile>(method));
     }
 
     [Fact]

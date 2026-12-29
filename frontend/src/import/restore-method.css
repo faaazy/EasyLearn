@@ -1,0 +1,18 @@
+.method-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.method-review .import-actions { justify-content: flex-start; padding: 0 }
+.method-text { white-space: pre-wrap; margin-top: 6px; max-height: 14rem; overflow: auto }
+.method-trial { background: var(--paper); padding: 14px; border-radius: 10px }
+.method-trial strong { color: var(--accent) }
+.method-trial p { color: var(--ink) }
+.method-review fieldset { min-width: 0 }
+.method-review legend { font-weight: 550 }
+.method-review fieldset label { display: flex; align-items: flex-start; gap: 10px; padding-top: 10px; cursor: pointer }
+.method-review fieldset input { flex: 0 0 18px; height: 18px; margin: 2px 0; accent-color: var(--accent) }

@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { useTranslation } from 'react-i18next'
 import { Feather, MessageCirclePlus, Send } from 'lucide-react'
 import { request, type Conversation, type Page } from './api'
+import { TaskSource } from './import/RestoreTask'
 import { Failure } from './shared'
 
 type Outgoing = { clientMessageId: string; text: string }
@@ -58,7 +59,7 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [latest])
+  }, [latest, active.taskImportId])
 
   // A reload can happen after commit but before the POST response arrives.
   const delivered = pending && messages.some((m) => m.clientMessageId === pending.clientMessageId)
@@ -87,7 +88,7 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
             {t('older')}
           </button>
         )}
-        {history.isSuccess && !messages.length && (
+        {history.isSuccess && !messages.length && !active.taskImportId && (
           <div className="emptyChat">
             <MessageCirclePlus size={32} />
             <h3>{t(active.kind + 'Hint')}</h3>
@@ -103,6 +104,13 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
             <p>{m.text}</p>
           </article>
         ))}
+        {active.taskImportId && (
+          <article className="imported-task">
+            <strong>{t('importedTask')}</strong>
+            <p>{active.lastTask}</p>
+            <TaskSource key={active.taskImportId} importId={active.taskImportId} />
+          </article>
+        )}
         {history.error && <Failure error={history.error} retry={history.refetch} />}
       </div>
       <form
