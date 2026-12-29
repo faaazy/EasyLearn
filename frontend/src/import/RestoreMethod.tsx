@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { request } from '../api'
+import { request, type EvidenceItem } from '../api'
 import { Failure } from '../shared'
 import './restore-method.css'
 
@@ -45,14 +45,18 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
     gcTime: 0,
   })
   const [draft, setDraft] = useState('')
+  const [selected, setSelected] = useState<EvidenceItem[]>([])
   const [preview, setPreview] = useState<Method>()
   const [rating, setRating] = useState<(typeof ratings)[number]>()
   const [approved, setApproved] = useState(false)
   const method = draft.trim()
+  const lines = new Set(draft.split('\n').map(line => line.trim()))
+  const sources = selected.filter(item => lines.has(item.quote))
+    .map(({ sourceId, kind, quote }) => ({ sourceId, kind, quote }))
   const current = preview ?? query.data
   const save = useMutation({
     mutationFn: ({ version }: Method) =>
-      request<void>(path, 'POST', { method, version, confirmed: true }),
+      request<void>(path, 'POST', { method, version, confirmed: true, sources: sources.length ? sources : undefined }),
     onSuccess: (_, { courseId }) =>
       client.invalidateQueries({ queryKey: ['courses/' + courseId + '/profile'] }),
     gcTime: 0,
@@ -83,6 +87,10 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
           {!preview ? (
             <>
               <p>{t('methodPrivacy')}</p>
+              <MethodEvidence importId={importId} draft={draft} lines={lines} add={(next, item) => {
+                setSelected([...selected.filter(s => s.quote !== item.quote), item])
+                setDraft(next)
+              }} />
               <label>
                 {t('teacherInstructions')}
                 <textarea rows={5} autoComplete="off" spellCheck={false} value={draft}
@@ -91,6 +99,7 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
               <p id={group} role={draft.length > maxLength ? 'alert' : undefined}>
                 {t('methodLength', { count: draft.length, max: maxLength })}
                 {draft.length > maxLength && ' · ' + t('methodTooLong')}
+                {selected.length > 0 && ' · ' + t('translation:sourceHint')}
               </p>
             </>
           ) : (
@@ -98,6 +107,7 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
               <div>
                 <strong>{t('nextMethod')}</strong>
                 <p className="method-text">{method}</p>
+                {sources.length > 0 && <p>{t('translation:methodSources')} · {sources.length}</p>}
               </div>
               <section className="method-trial" aria-label={t('trialLesson')}>
                 <strong>{t('trialLesson')}</strong>
@@ -148,6 +158,53 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
         )}
         <button disabled={save.isPending} onClick={() => close()}>{t('cancel')}</button>
       </div>
+    </div>
+  )
+}
+
+type Evidence = {
+  scanned: number
+  total: number
+  items: EvidenceItem[]
+}
+
+function MethodEvidence({ importId, draft, lines, add }: {
+  importId: string; draft: string; lines: Set<string>; add: (text: string, item: EvidenceItem) => void
+}) {
+  const { t } = useTranslation('import')
+  const [open, setOpen] = useState(false)
+  const path = 'imports/' + importId + '/evidence'
+  const { data, error, refetch } = useQuery({
+    queryKey: [path], enabled: open, gcTime: 0, retry: false,
+    queryFn: ({ signal }) => request<Evidence>(path, 'GET', undefined, signal),
+  })
+  return (
+    <div className="method-evidence">
+      <button className="under" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t(open ? 'hideEvidence' : 'findEvidence')}
+      </button>
+      {open && (error ? <Failure error={error} retry={() => void refetch()} /> : !data ?
+        <p role="status">{t('fetching')}</p> : <>
+          <p role="status">{t('scanned', { scanned: data.scanned, total: data.total })}</p>
+          {!data.items.length && <p>{t('noEvidence')}</p>}
+          <ol>
+            {data.items.map(item => {
+              const next = draft + (draft && !draft.endsWith('\n') ? '\n' : '') + item.quote
+              const added = lines.has(item.quote)
+              const full = next.length > maxLength
+              return (
+                <li key={item.sourceId + '/' + item.kind}>
+                  <strong>{t('markers.' + item.kind)}</strong>
+                  <span>{t(item.role === 'user' ? 'user' : 'sourceAssistant')} · {t('sourceNumber', { n: item.position })}</span>
+                  <blockquote>{item.quote}</blockquote>
+                  <button disabled={added || full} onClick={() => add(next, item)}>
+                    {t(added ? 'addedQuote' : full ? 'quoteTooLong' : 'addQuote')}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </>)}
     </div>
   )
 }

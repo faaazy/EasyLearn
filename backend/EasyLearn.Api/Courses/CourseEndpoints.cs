@@ -10,7 +10,7 @@ internal static class CourseEndpoints
     internal sealed record CreateCourse(
         [property: MaxLength(120)] string Title, string StudyLanguage, string ExplanationLanguage,
         Guid? ClientRequestId = null);
-    internal sealed record Profile(string Method, string Note);
+    internal sealed record Profile(string Method, string Note, MethodSource[] Sources);
     internal sealed record EditProfile(
         [property: MaxLength(2000)] string? Method = null,
         [property: MaxLength(4000)] string? Note = null,
@@ -74,9 +74,8 @@ internal static class CourseEndpoints
 
     private static async Task<IResult> ReadProfile(Guid id, LearningDb db, CancellationToken ct)
     {
-        var profile = await db.LearningProfiles.Where(p => p.CourseId == id)
-            .Select(p => new Profile(p.Method, p.Note)).SingleOrDefaultAsync(ct);
-        return profile is null ? TypedResults.NotFound() : TypedResults.Ok(profile);
+        var profile = await db.LearningProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.CourseId == id, ct);
+        return profile is null ? TypedResults.NotFound() : TypedResults.Ok(new Profile(profile.Method, profile.Note, MethodSource.Read(profile)));
     }
 
     private static async Task<IResult> UpdateProfile(Guid id, EditProfile request,
@@ -96,6 +95,7 @@ internal static class CourseEndpoints
         if (request.Method is not null && request.ExpectedMethod is not null && request.ExpectedMethod != profile.Method)
             return ProfileConflict();
         profile.Method = request.Method ?? profile.Method;
+        if (request.Method is not null) MethodSource.RetainMatching(profile);
         profile.Note = request.Note ?? profile.Note;
         try
         {
@@ -105,7 +105,7 @@ internal static class CourseEndpoints
         {
             return ProfileConflict();
         }
-        return TypedResults.Ok(new Profile(profile.Method, profile.Note));
+        return TypedResults.Ok(new Profile(profile.Method, profile.Note, MethodSource.Read(profile)));
     }
 
     private static IResult ProfileConflict() => ApiError.Create(409,

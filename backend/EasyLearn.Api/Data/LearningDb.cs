@@ -13,6 +13,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationState> ConversationStates => Set<ConversationState>();
     public DbSet<Message> Messages => Set<Message>();
+    internal DbSet<AiUsageLog> AiUsageLogs => Set<AiUsageLog>();
     public DbSet<ChatImport> ChatImports => Set<ChatImport>();
     public DbSet<ImportedMessage> ImportedMessages => Set<ImportedMessage>();
     public DbSet<ImportEntry> ImportEntries => Set<ImportEntry>();
@@ -38,6 +39,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
 
         var profiles = model.Entity<LearningProfile>();
         profiles.HasKey(p => new { p.OwnerId, p.CourseId });
+        profiles.Property(p => p.MethodSourcesJson).HasDefaultValue("[]");
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });
@@ -54,6 +56,17 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         messages.HasKey(m => new { m.OwnerId, m.Id });
         messages.HasIndex(m => new { m.OwnerId, m.ConversationId, m.Position }).IsUnique();
         messages.HasIndex(m => new { m.OwnerId, m.ConversationId, m.ClientMessageId }).IsUnique();
+
+        var usage = model.Entity<AiUsageLog>();
+        usage.HasKey(u => new { u.OwnerId, u.Id });
+        usage.HasOne<Conversation>().WithMany().HasForeignKey(u => new { u.OwnerId, u.ConversationId });
+        usage.HasIndex(u => new { u.OwnerId, u.ConversationId, u.CreatedAt });
+        usage.Property(u => u.Status).HasConversion<string>();
+        usage.Property(u => u.CostUsd).HasColumnType("numeric");
+        usage.ToTable("AiUsageLogs", table => table.HasCheckConstraint("CK_AiUsageLogs_NonNegativeMetrics",
+            """
+            "DurationMs" >= 0 AND "InputTokens" >= 0 AND "OutputTokens" >= 0 AND "CostUsd" >= 0
+            """));
 
         var imports = model.Entity<ChatImport>();
         imports.HasKey(i => new { i.OwnerId, i.Id });
@@ -79,6 +92,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         Scope<Conversation>();
         Scope<ConversationState>();
         Scope<Message>();
+        Scope<AiUsageLog>();
         Scope<ChatImport>();
         Scope<ImportedMessage>();
         Scope<ImportEntry>();

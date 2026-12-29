@@ -38,6 +38,7 @@ public sealed class LearningProfile : OwnedRow
 {
     public Guid CourseId { get; set; }
     public string Method { get; set; } = "";
+    internal string MethodSourcesJson { get; set; } = "[]";
     public string Note { get; set; } = "";
 }
 
@@ -76,6 +77,8 @@ public sealed class ConversationState : OwnedRow
     public string? LastTask { get; set; }
     public Guid? TaskImportId { get; set; }
     public long LastPosition { get; set; }
+    public Guid? AttemptId { get; set; }
+    public DateTimeOffset? AttemptExpiresAt { get; set; }
 }
 
 public sealed class Message : OwnedRow

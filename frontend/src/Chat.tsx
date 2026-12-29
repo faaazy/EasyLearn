@@ -1,3 +1,4 @@
+import LessonContext from './LessonContext'
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -76,6 +77,7 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
       <div className="chatTitle">
         <h2>{t(active.kind)}</h2>
         <span>{t('mode')}</span>
+        <LessonContext conversationId={active.id} />
       </div>
       <div className="history" ref={list} role="log" aria-label={t(active.kind)}>
         {history.isPending && <p>{t('loading')}</p>}

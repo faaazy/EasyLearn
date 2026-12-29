@@ -183,6 +183,11 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
 .workspace .memory p { margin: 6px 0 22px; font-size: .87rem }
 .memoryFields { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr) }
 .memoryFields label { font-size: .94rem; font-weight: 760 }
+.methodSources { font-size: .87rem; overflow-wrap: anywhere; margin-top: -6px }
+.workspace .memory .methodSources p { margin: 4px 0 0 }
+.methodSources li { margin-top: 10px; padding: 12px; background: var(--paper); border-radius: 10px }
+.methodSources blockquote { margin: 8px 0; border-left: 2px solid var(--accent); padding-left: 10px; white-space: pre-wrap }
+.methodOriginal { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); white-space: pre-wrap }
 .memoryFields textarea {
   display: block;
   margin-top: 8px;
