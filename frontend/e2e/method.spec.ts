@@ -100,3 +100,27 @@ test('library review and memory editor cannot silently overwrite one another', a
   await expect(other.getByRole('status')).toHaveText('Сохранено')
   expect(await (await page.request.get(profile)).json()).toEqual({ method: draft, note: 'Note in progress' })
 })
+
+test('source quote appends to a draft only on request', async ({ page }) => {
+  const { profile } = await saveExample(page, 'Lesson quotes')
+  const reads: string[] = []
+  page.on('request', r => { if (r.url().endsWith('/evidence')) reads.push(r.url()) })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await button(page, 'Перенести методику').click()
+  const draft = page.getByLabel('Инструкция преподавателя')
+  await draft.fill(instructions)
+  expect(reads).toHaveLength(0)
+  await button(page, 'Найти в переписке').click()
+  const quote = 'Давай разыграем заселение в отель. Я гость.'
+  await expect(page.locator('.method-evidence blockquote')).toHaveText(quote)
+  await expect(page.getByText('Вы · Сообщение 1')).toBeVisible()
+  expect(reads).toHaveLength(1)
+  await expect(draft).toHaveValue(instructions)
+  await button(page, 'Добавить в черновик').click()
+  await expect(draft).toHaveValue(instructions + '\n' + quote)
+  await expect(button(page, 'В черновике')).toBeDisabled()
+  await button(page, 'EN').click()
+  await expect(page.getByText('You · Message 1')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  expect((await (await page.request.get(profile)).json()).method).toBe('Previous method')
+})

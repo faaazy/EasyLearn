@@ -83,6 +83,7 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
           {!preview ? (
             <>
               <p>{t('methodPrivacy')}</p>
+              <MethodEvidence importId={importId} draft={draft} change={setDraft} />
               <label>
                 {t('teacherInstructions')}
                 <textarea rows={5} autoComplete="off" spellCheck={false} value={draft}
@@ -148,6 +149,53 @@ function MethodEditor({ importId, close }: { importId: string; close: (course?: 
         )}
         <button disabled={save.isPending} onClick={() => close()}>{t('cancel')}</button>
       </div>
+    </div>
+  )
+}
+
+type Evidence = {
+  scanned: number
+  total: number
+  items: { sourceId: string; position: number; role: 'user' | 'assistant'; kind: string; quote: string }[]
+}
+
+function MethodEvidence({ importId, draft, change }: {
+  importId: string; draft: string; change: (text: string) => void
+}) {
+  const { t } = useTranslation('import')
+  const [open, setOpen] = useState(false)
+  const path = 'imports/' + importId + '/evidence'
+  const { data, error, refetch } = useQuery({
+    queryKey: [path], enabled: open, gcTime: 0, retry: false,
+    queryFn: ({ signal }) => request<Evidence>(path, 'GET', undefined, signal),
+  })
+  return (
+    <div className="method-evidence">
+      <button className="under" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t(open ? 'hideEvidence' : 'findEvidence')}
+      </button>
+      {open && (error ? <Failure error={error} retry={() => void refetch()} /> : !data ?
+        <p role="status">{t('fetching')}</p> : <>
+          <p role="status">{t('scanned', { scanned: data.scanned, total: data.total })}</p>
+          {!data.items.length && <p>{t('noEvidence')}</p>}
+          <ol>
+            {data.items.map(item => {
+              const next = draft + (draft && !draft.endsWith('\n') ? '\n' : '') + item.quote
+              const added = draft.split('\n').includes(item.quote)
+              const full = next.length > maxLength
+              return (
+                <li key={item.sourceId + '/' + item.kind}>
+                  <strong>{t('markers.' + item.kind)}</strong>
+                  <span>{t(item.role === 'user' ? 'user' : 'sourceAssistant')} · {t('sourceNumber', { n: item.position })}</span>
+                  <blockquote>{item.quote}</blockquote>
+                  <button disabled={added || full} onClick={() => change(next)}>
+                    {t(added ? 'addedQuote' : full ? 'quoteTooLong' : 'addQuote')}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </>)}
     </div>
   )
 }
