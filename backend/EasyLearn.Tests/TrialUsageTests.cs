@@ -16,7 +16,7 @@ public sealed class TrialUsageTests
     {
         var log = new List<TrialUsage>();
         var budget = new TrialBudget(100, 25, (model, _) => model == "first" || fits ? 75 : 76);
-        var trial = new ProviderTrial(Context, budget, log.Add, (route, request, _) =>
+        var trial = new ProviderTrial(Context, budget, usage => { log.Add(usage); return Task.CompletedTask; }, (route, request, _) =>
         {
             Assert.Equal(25, request.MaxOutputTokens);
             if (route == First) throw new TimeoutException("secret-error");
@@ -37,7 +37,7 @@ public sealed class TrialUsageTests
     public async Task MalformedPayloadStillRecordsReportedCostWithoutInventingCounts()
     {
         var log = new List<TrialUsage>();
-        var trial = new ProviderTrial(Context, new(100, 25, (_, _) => 70), log.Add,
+        var trial = new ProviderTrial(Context, new(100, 25, (_, _) => 70), usage => { log.Add(usage); return Task.CompletedTask; },
             (_, _, _) => Task.FromResult(new TrialResponse("invalid", CostUsd: 0.02m)));
         await trial.Run(First with { MaxCostUsd = 0.03m, FreeConfirmed = false }, null, "example", default, true, 1m);
         var entry = Assert.Single(log);
@@ -52,7 +52,7 @@ public sealed class TrialUsageTests
     {
         using var source = new CancellationTokenSource();
         var log = new List<TrialUsage>();
-        var trial = new ProviderTrial(Context, new(100, 25, (_, _) => 70), log.Add, (_, _, ct) =>
+        var trial = new ProviderTrial(Context, new(100, 25, (_, _) => 70), usage => { log.Add(usage); return Task.CompletedTask; }, (_, _, ct) =>
         {
             source.Cancel();
             return Task.FromCanceled<TrialResponse>(ct);

@@ -13,7 +13,7 @@ internal sealed record TrialUsage(string Model, string Operation, long DurationM
     int? InputTokens, int? OutputTokens, decimal? CostUsd);
 
 // Local simulations only. Never invoke a provider inside the message transaction.
-internal sealed class ProviderTrial(LessonContext context, TrialBudget budget, Action<TrialUsage> recordUsage,
+internal sealed class ProviderTrial(LessonContext context, TrialBudget budget, Func<TrialUsage, Task> recordUsage,
     Func<ProviderRoute, TrialRequest, CancellationToken, Task<TrialResponse>> invoke)
 {
     public async Task<TrialResult> Run(ProviderRoute primary, ProviderRoute? fallback, string input,
@@ -21,14 +21,14 @@ internal sealed class ProviderTrial(LessonContext context, TrialBudget budget, A
     {
         ct.ThrowIfCancellationRequested();
         if (!ProviderPolicy.CanUse(primary, externalAllowed, budgetUsd))
-            return Block(primary);
+            return await Block(primary);
 
         var route = primary;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
             var json = budget.Fit(route.Model, context, input);
-            if (json is null) return Block(route);
+            if (json is null) return await Block(route);
             ct.ThrowIfCancellationRequested();
             var start = Stopwatch.GetTimestamp();
             var status = TrialStatus.Failed;
@@ -60,16 +60,16 @@ internal sealed class ProviderTrial(LessonContext context, TrialBudget budget, A
             }
             finally
             {
-                recordUsage(new(route.Model, "ContinueLesson", (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds,
+                await recordUsage(new(route.Model, "ContinueLesson", (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds,
                     status, response?.InputTokens, response?.OutputTokens, response?.CostUsd));
             }
             route = fallback;
         }
     }
 
-    private TrialResult Block(ProviderRoute route)
+    private async Task<TrialResult> Block(ProviderRoute route)
     {
-        recordUsage(new(route.Model, "ContinueLesson", 0, TrialStatus.Blocked, 0, 0, 0m));
+        await recordUsage(new(route.Model, "ContinueLesson", 0, TrialStatus.Blocked, 0, 0, 0m));
         return new(TrialStatus.Blocked);
     }
 

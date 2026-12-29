@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using EasyLearn.Api.Data;
@@ -18,6 +19,9 @@ internal static class MessageEndpoints
             var context = await LessonContext.Read(id, db, ct);
             return context is null ? Results.NotFound() : Results.Ok(context);
         }).WithTags("Messages").Produces<LessonContext>().ProducesProblem(404);
+
+        api.MapGet("/conversations/{id:guid}/usage", UsageJournal.Recent)
+            .WithTags("Messages").Produces<UsageJournal.Entry[]>().ProducesProblem(404);
 
         var messages = api.MapGroup("/conversations/{id:guid}/messages").WithTags("Messages");
         messages.MapGet("", List).Produces<MessagePage>().ProducesProblem(400).ProducesProblem(404);
@@ -70,7 +74,11 @@ internal static class MessageEndpoints
 
         var context = await LessonContext.Read(id, db, ct);
         if (context is null) return TypedResults.NotFound();
+        var start = Stopwatch.GetTimestamp();
         var task = gateway.ContinueLesson(context, request.Text, conversation.State.LastPosition);
+        var usage = new TrialUsage("local-demo", "ContinueLesson",
+            (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, TrialStatus.Completed, 0, 0, 0m);
+        db.AiUsageLogs.Add(new AiUsageLog(db.OwnerId, id, usage));
         conversation.Append(request.Text, request.ClientMessageId);
         conversation.Append(task);
         await db.SaveChangesAsync(ct);

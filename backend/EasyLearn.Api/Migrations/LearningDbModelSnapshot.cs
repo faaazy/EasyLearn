@@ -23,6 +23,61 @@ namespace EasyLearn.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("EasyLearn.Api.Data.AiUsageLog", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CostUsd")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "Id");
+
+                    b.HasIndex("OwnerId", "ConversationId", "CreatedAt");
+
+                    b.ToTable("AiUsageLogs", "learning", t =>
+                        {
+                            t.HasCheckConstraint("CK_AiUsageLogs_NonNegativeMetrics", "\"DurationMs\" >= 0 AND \"InputTokens\" >= 0 AND \"OutputTokens\" >= 0 AND \"CostUsd\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.ChatImport", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -337,6 +392,15 @@ namespace EasyLearn.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Messages", "learning");
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.AiUsageLog", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.ChatImport", b =>

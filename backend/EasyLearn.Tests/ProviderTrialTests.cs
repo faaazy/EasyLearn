@@ -10,7 +10,7 @@ public class ProviderTrialTests
     private static readonly LessonContext Context = new("lesson", "en", "ru", "method", 1, null, []);
 
     private static ProviderTrial CreateTrial(Func<ProviderRoute, string, CancellationToken, Task<string>> invoke) =>
-        new(Context, new TrialBudget(1000, 100, (_, _) => 10), _ => { }, async (route, request, ct) =>
+        new(Context, new TrialBudget(1000, 100, (_, _) => 10), _ => Task.CompletedTask, async (route, request, ct) =>
         {
             var answer = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(request.Json)
                 .GetProperty("Answer").GetString()!;
