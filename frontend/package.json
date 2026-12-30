@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:vercel": "node check-vercel.mjs && npm run build",
     "test": "vitest run",
     "e2e": "playwright test"
   },
