@@ -29,13 +29,7 @@ app.UseAuthentication();
 app.Use(OwnerAccess.RequireOwner);
 
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthStatus("live")));
-app.MapGet("/health/ready", async (LearningDb db, CancellationToken ct) =>
-{
-    if (!await db.Database.CanConnectAsync(ct) ||
-        (await db.Database.GetPendingMigrationsAsync(ct)).Any())
-        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-    return Results.Ok(new HealthStatus("ready"));
-}).Produces<HealthStatus>().ProducesProblem(503);
+app.MapGet("/health/ready", Readiness.CheckAsync).Produces<HealthStatus>().ProducesProblem(503);
 
 if (app.Environment.IsDevelopment())
 {
