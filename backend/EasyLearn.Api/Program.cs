@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+builder.Services.AddSingleton<Readiness>();
 builder.Services.AddSingleton<IAiGateway, DemoGateway>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 OwnerAccess.Register(builder.Services);
@@ -29,7 +30,8 @@ app.UseAuthentication();
 app.Use(OwnerAccess.RequireOwner);
 
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthStatus("live")));
-app.MapGet("/health/ready", Readiness.CheckAsync).Produces<HealthStatus>().ProducesProblem(503);
+app.MapGet("/health/ready", (Readiness readiness, CancellationToken ct) => readiness.CheckAsync(ct))
+    .Produces<HealthStatus>().ProducesProblem(503);
 
 if (app.Environment.IsDevelopment())
 {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using EasyLearn.Api.Data;
@@ -7,50 +8,79 @@ using Npgsql;
 
 namespace EasyLearn.Api;
 
-internal static class Readiness
+internal sealed class Readiness(IServiceScopeFactory scopes, IHostApplicationLifetime lifetime,
+    ILogger<Readiness> logger)
 {
-    internal static async Task<IResult> CheckAsync(DbContextOptions<LearningDb> options,
-        CurrentOwner owner, ILogger<LearningDb> logger, CancellationToken ct)
+    private static readonly TimeSpan ResponseLimit = TimeSpan.FromSeconds(3);
+    private readonly Lock gate = new();
+    private Task<bool>? probe;
+    private long? slowSuccessAt;
+
+    internal async Task<IResult> CheckAsync(CancellationToken ct)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(3));
-        // A stalled TLS handshake can outlive cancellation until the driver timeout.
-        // The probe owns its context until the database operation actually finishes.
-        string? reason;
+        Task<bool> current;
+        lock (gate)
+        {
+            var recent = slowSuccessAt is long at && Stopwatch.GetElapsedTime(at) < TimeSpan.FromSeconds(5);
+            if (probe is null || (probe.IsCompleted && !recent))
+                probe = ProbeAsync();
+            current = probe;
+        }
+
         try
         {
-            reason = await ProbeAsync(options, owner, deadline.Token).WaitAsync(deadline.Token);
+            if (await current.WaitAsync(ResponseLimit, ct))
+                return Results.Ok(new HealthStatus("ready"));
         }
-        catch (OperationCanceledException)
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
         {
-            reason = "db_timeout";
+            logger.LogWarning("Database readiness ({Reason})", "db_probe_pending");
         }
-
-        if (reason is null)
-            return Results.Ok(new HealthStatus("ready"));
-
-        logger.LogWarning("Database readiness failed ({Reason})", reason);
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 
-    private static async Task<string?> ProbeAsync(DbContextOptions<LearningDb> options,
-        CurrentOwner owner, CancellationToken ct)
+    private async Task<bool> ProbeAsync()
     {
+        var timer = Stopwatch.StartNew();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        // Release the lock before resolving EF services. The probe may outlive the HTTP request.
+        await Task.Yield();
+        var stage = "connect";
+        string? reason;
         try
         {
+            await using var scope = scopes.CreateAsyncScope();
+            var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<LearningDb>>();
             // Keep provider diagnostics out of the logs even when the history query fails.
             var quietOptions = new DbContextOptionsBuilder<LearningDb>(options)
                 .UseLoggerFactory(NullLoggerFactory.Instance).Options;
-            await using var db = new LearningDb(quietOptions, owner);
-            await db.Database.GetDbConnection().OpenAsync(ct);
-            if (!(await db.Database.GetPendingMigrationsAsync(ct)).Any())
-                return null;
-            return "pending_migrations";
+            await using var db = new LearningDb(quietOptions, new CurrentOwner(Guid.Empty));
+            await db.Database.GetDbConnection().OpenAsync(deadline.Token);
+            stage = "migrations";
+            var pending = await db.Database.GetPendingMigrationsAsync(deadline.Token);
+            deadline.Token.ThrowIfCancellationRequested();
+            reason = pending.Any() ? "pending_migrations" : null;
         }
         catch (Exception error)
         {
-            return ct.IsCancellationRequested ? "db_timeout" : FailureCode(error);
+            reason = FailureCode(error);
         }
+
+        if (reason is not null)
+        {
+            logger.LogWarning("Database readiness failed ({Reason}) at {Stage} after {ElapsedMs} ms",
+                reason, stage, timer.ElapsedMilliseconds);
+            return false;
+        }
+
+        if (timer.Elapsed >= ResponseLimit)
+        {
+            lock (gate)
+                slowSuccessAt = Stopwatch.GetTimestamp();
+            logger.LogInformation("Database readiness succeeded after {ElapsedMs} ms", timer.ElapsedMilliseconds);
+        }
+        return true;
     }
 
     internal static string FailureCode(Exception error) => error switch
