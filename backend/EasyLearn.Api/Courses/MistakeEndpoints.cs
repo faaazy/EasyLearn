@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using EasyLearn.Api.Data;
+using Microsoft.EntityFrameworkCore;
 using static EasyLearn.Api.Data.CourseEntry;
 using static EasyLearn.Api.Data.LearnerError;
 
@@ -9,11 +10,11 @@ namespace EasyLearn.Api.Courses;
 internal static class MistakeEndpoints
 {
     private static readonly CourseEntries<LearnerError, MistakeEntry> Entries =
-        new("mistakes", Describe, Conflict, e => e.Occurrences);
+        new("mistakes", DescribeSaved, Conflict);
 
     internal sealed record MistakeEntry(Guid Id, string Original, string Correction, string Explanation,
         string Context, [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived,
-        [property: JsonNumberHandling(JsonNumberHandling.Strict), Range(1, OccurrenceLimit)] int Occurrences);
+        [property: JsonNumberHandling(JsonNumberHandling.Strict), Range(1, int.MaxValue)] int Occurrences);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record CreateMistake(Guid Id,
@@ -29,22 +30,38 @@ internal static class MistakeEndpoints
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
         [property: JsonRequired] bool Archived,
         [property: MaxLength(ExplanationLimit)] string? Explanation = null,
-        [property: MaxLength(ContextLimit)] string? Context = null,
-        [property: JsonNumberHandling(JsonNumberHandling.Strict), Range(1, OccurrenceLimit)] int? Occurrences = null);
+        [property: MaxLength(ContextLimit)] string? Context = null);
 
     internal static void MapMistakes(this RouteGroupBuilder api)
     {
         var mistakes = api.MapGroup("/courses/{courseId:guid}/mistakes").WithTags("Mistakes");
-        mistakes.MapGet("", Entries.List).Produces<MistakeEntry[]>().ProducesProblem(404);
+        mistakes.MapGet("", List).Produces<MistakeEntry[]>().ProducesProblem(404);
         mistakes.MapPost("", Create).Produces<MistakeEntry>(201)
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         mistakes.MapPut("/{id:guid}", Update).Produces<MistakeEntry>()
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
     }
 
-    private static MistakeEntry Describe(LearnerError item) =>
+    private static async Task<IResult> List(Guid courseId, LearningDb db, CancellationToken ct)
+    {
+        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
+            return TypedResults.NotFound();
+
+        var errors = await db.LearnerErrors.AsNoTracking().Where(e => e.CourseId == courseId).ToArrayAsync(ct);
+        var counts = await MistakeFrequency.Count(db, errors, ct);
+        return TypedResults.Ok(errors.OrderByDescending(e => counts[e]).ThenByDescending(e => e.CreatedAt)
+            .ThenBy(e => e.Id).Select(e => Describe(e, counts[e])).ToArray());
+    }
+
+    private static async Task<MistakeEntry> DescribeSaved(LearnerError item, LearningDb db, CancellationToken ct)
+    {
+        var counts = await MistakeFrequency.Count(db, [item], ct);
+        return Describe(item, counts[item]);
+    }
+
+    private static MistakeEntry Describe(LearnerError item, int occurrences) =>
         new(item.Id, item.Original, item.Correction, item.Explanation, item.Context,
-            item.Version, item.Archived, item.Occurrences);
+            item.Version, item.Archived, occurrences);
 
     private static async Task<IResult> Create(Guid courseId, CreateMistake request,
         LearningDb db, CancellationToken ct)
@@ -64,9 +81,6 @@ internal static class MistakeEndpoints
     private static async Task<IResult> Update(Guid courseId, Guid id, EditMistake request,
         LearningDb db, CancellationToken ct)
     {
-        if (request.Occurrences is < 1 or > OccurrenceLimit)
-            return ApiError.Create(400, $"Укажите число повторений от 1 до {OccurrenceLimit}.",
-                $"Enter an occurrence count from 1 to {OccurrenceLimit}.");
         var text = Normalize(request.Original, request.Correction, request.Explanation, request.Context);
         if (text is null) return InvalidText();
         return await Entries.Update(courseId, id, request.Version, request.Archived, item =>
@@ -75,7 +89,6 @@ internal static class MistakeEndpoints
             item.Correction = text.Correction;
             item.Explanation = text.Explanation;
             item.Context = text.Context;
-            if (request.Occurrences is int count) item.Occurrences = count;
         }, db, ct);
     }
 

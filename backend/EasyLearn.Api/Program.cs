@@ -4,20 +4,9 @@ using EasyLearn.Api.Courses;
 using EasyLearn.Api.Data;
 using EasyLearn.Api.Imports;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, context, _) =>
-{
-    // Nullable integers inherit the web serializer's string alternative even with strict property handling.
-    if (context.JsonTypeInfo.Type == typeof(MistakeEndpoints.EditMistake) &&
-        schema.Properties?["occurrences"] is OpenApiSchema count)
-    {
-        count.Type = JsonSchemaType.Integer | JsonSchemaType.Null;
-        count.Pattern = null;
-    }
-    return Task.CompletedTask;
-}));
+builder.Services.AddOpenApi();
 builder.Services.AddSingleton<Readiness>();
 builder.Services.AddSingleton<IAiGateway, DemoGateway>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);

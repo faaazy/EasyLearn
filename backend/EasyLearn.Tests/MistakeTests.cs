@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 
 namespace EasyLearn.Tests;
 
-public sealed class MistakeTests(PostgresFixture database) : IClassFixture<PostgresFixture>
+public sealed partial class MistakeTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
     private record Course(Guid Id);
     private record Mistake(Guid Id, string Original, string Correction, string Explanation, string Context,
@@ -35,36 +35,52 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
         client.PutAsJsonAsync($"{path}/{item.Id}",
             new { item.Original, item.Correction, item.Explanation, item.Context, item.Version, item.Archived });
 
-    private static Task<HttpResponseMessage> SetCount(HttpClient client, string path, Mistake item, object occurrences) =>
-        client.PutAsJsonAsync($"{path}/{item.Id}",
-            new { item.Original, item.Correction, item.Explanation, item.Context, item.Version, item.Archived, occurrences });
+    private record Branch(Guid Id, string Kind);
+
+    private static async Task<string> Messages(HttpClient client, Guid course, string kind)
+    {
+        var branches = await Read<Branch[]>(await client.GetAsync($"/api/courses/{course}/conversations"));
+        return $"/api/conversations/{Assert.Single(branches, b => b.Kind == kind).Id}/messages";
+    }
+
+    private static async Task Say(HttpClient client, string path, string text, Guid? id = null) =>
+        (await client.PostAsJsonAsync(path, new { clientMessageId = id ?? Guid.NewGuid(), text })).EnsureSuccessStatusCode();
 
     [Fact]
-    public async Task MistakesSortByFrequencyThenCreationTimeAndRetriesPreserveTheCount()
+    public async Task FrequencyCountsDistinctLearnerMessagesAcrossBranchesAndRanksMistakes()
     {
         await using var app = database.CreateApp();
         using var client = app.CreateClient();
-        var path = await Mistakes(client);
+        var course = Assert.Single(await Read<Course[]>(await client.GetAsync("/api/courses")));
+        var path = $"/api/courses/{course.Id}/mistakes";
+        var lesson = await Messages(client, course.Id, "lesson");
+        var grammar = await Messages(client, course.Id, "grammar");
         var first = Example();
         var second = new Mistake(Guid.NewGuid(), "I eated.", "I ate.", "", "", 1, false, 1);
-        var latest = new Mistake(Guid.NewGuid(), "I runned.", "I ran.", "", "", 1, false, 1);
+        var latest = new Mistake(Guid.NewGuid(), "london", "London", "", "", 1, false, 1);
+        var retryId = Guid.NewGuid();
+        await Say(client, lesson, "I goed home! I goed home!", retryId);
+        await Say(client, lesson, "I goed home! I goed home!", retryId);
         foreach (var item in new[] { first, second, latest })
-            Assert.Equal(item, await Read<Mistake>(await Post(client, path, item), HttpStatusCode.Created));
+            (await Post(client, path, item)).EnsureSuccessStatusCode();
+        Assert.Equal([latest, second, first], await List(client, path));
 
-        var frequent = await Read<Mistake>(await SetCount(client, path, first, 3));
-        Assert.Equal(first with { Occurrences = 3, Version = 2 }, frequent);
-        Assert.Equal([frequent, latest, second], await List(client, path));
-        Assert.Equal(HttpStatusCode.Conflict, (await SetCount(client, path, first, 4)).StatusCode);
-        Assert.Equal(frequent, await Read<Mistake>(await Post(client, path, first), HttpStatusCode.Created));
-
-        var tied = await Read<Mistake>(await SetCount(client, path, second, 3));
-        var edited = await Read<Mistake>(await Put(client, path, frequent with { Explanation = "Go → went." }));
-        Assert.Equal(frequent with { Explanation = "Go → went.", Version = 3 }, edited);
-        Assert.Equal([tied, edited, latest], await List(client, path));
+        await Say(client, grammar, "Yesterday I goed home, then stopped.");
+        await Say(client, lesson, "I goed homeowner. I eated. London.");
+        await Say(client, grammar, "I eated! London.");
+        await Say(client, lesson, "londonderry and alondon. I went home.");
+        var frequent = first with { Occurrences = 2 };
+        Assert.Equal([second with { Occurrences = 2 }, frequent, latest], await List(client, path));
+        await Say(client, lesson, "I goed home.");
+        Assert.Equal([frequent with { Occurrences = 3 }, second with { Occurrences = 2 }, latest],
+            await List(client, path));
+        (await Put(client, path, first with { Original = "I goed out.", Correction = "I went out." }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(1, Assert.Single(await List(client, path), e => e.Id == first.Id).Occurrences);
     }
 
     [Fact]
-    public async Task OnlyEditsAcceptAnIntegerCountFromOneToOneMillion()
+    public async Task FrequencyCannotBeAssignedOnCreateOrUpdate()
     {
         await using var app = database.CreateApp();
         using var client = app.CreateClient();
@@ -73,14 +89,10 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
         var invalid = await client.PostAsJsonAsync(path, new { item.Id, item.Original, item.Correction, occurrences = 2 });
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(item, await Read<Mistake>(await Post(client, path, item), HttpStatusCode.Created));
-        foreach (var value in new object[] { -1, 0, 1_000_001, 1.5, "2" })
-            Assert.Equal(HttpStatusCode.BadRequest, (await SetCount(client, path, item, value)).StatusCode);
+        var edit = await client.PutAsJsonAsync($"{path}/{item.Id}",
+            new { item.Original, item.Correction, item.Version, item.Archived, occurrences = 2 });
+        Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
         Assert.Equal(item, Assert.Single(await List(client, path)));
-
-        var maximum = await Read<Mistake>(await SetCount(client, path, item, 1_000_000));
-        Assert.Equal(item with { Occurrences = 1_000_000, Version = 2 }, maximum);
-        var reset = await Read<Mistake>(await SetCount(client, path, maximum, 1));
-        Assert.Equal(item with { Version = 3 }, reset);
     }
 
     [Fact]

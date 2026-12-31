@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using EasyLearn.Api.Data;
+using Microsoft.EntityFrameworkCore;
 using static EasyLearn.Api.Data.CourseEntry;
 using static EasyLearn.Api.Data.Flashcard;
 
@@ -8,11 +9,9 @@ namespace EasyLearn.Api.Courses;
 
 internal static class CardEndpoints
 {
-    private static readonly CourseEntries<Flashcard, CardEntry> Entries =
-        new("cards", Describe, Conflict);
-
     internal sealed record CardEntry(Guid Id, string Front, string Back, string Context,
-        [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived);
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived, Guid CourseId,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] int Occurrences);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record CreateCard(Guid Id,
@@ -30,41 +29,116 @@ internal static class CardEndpoints
 
     internal static void MapCards(this RouteGroupBuilder api)
     {
+        api.MapGet("/cards", AllCards).WithTags("Cards").Produces<CardEntry[]>();
         var cards = api.MapGroup("/courses/{courseId:guid}/cards").WithTags("Cards");
-        cards.MapGet("", Entries.List).Produces<CardEntry[]>().ProducesProblem(404);
+        cards.MapGet("", CourseCards).Produces<CardEntry[]>().ProducesProblem(404);
         cards.MapPost("", Create).Produces<CardEntry>(201)
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         cards.MapPut("/{id:guid}", Update).Produces<CardEntry>()
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
     }
 
-    private static CardEntry Describe(Flashcard item) =>
-        new(item.Id, item.Front, item.Back, item.Context, item.Version, item.Archived);
-
-    private static async Task<IResult> Create(Guid courseId, CreateCard request,
-        LearningDb db, CancellationToken ct)
+    private static async Task<IResult> CourseCards(Guid courseId, LearningDb db, CancellationToken ct)
     {
-        var text = Normalize(request.Front, request.Back, request.Context);
-        if (text is null) return InvalidText();
-        var entry = new Flashcard
-        {
-            CourseId = courseId, Id = request.Id, Front = text.Front, Back = text.Back, Context = text.Context
-        };
-        return await Entries.Create(entry, existing => existing.Front == text.Front &&
-            existing.Back == text.Back && existing.Context == text.Context, db, ct);
+        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
+            return TypedResults.NotFound();
+
+        return await List(courseId, db, ct);
     }
 
-    private static async Task<IResult> Update(Guid courseId, Guid id, EditCard request,
-        LearningDb db, CancellationToken ct)
+    private static Task<IResult> AllCards(LearningDb db, CancellationToken ct) => List(null, db, ct);
+
+    private static async Task<IResult> List(Guid? courseId, LearningDb db, CancellationToken ct)
     {
-        var text = Normalize(request.Front, request.Back, request.Context);
-        if (text is null) return InvalidText();
-        return await Entries.Update(courseId, id, request.Version, request.Archived, item =>
+        var mistakes = await db.LearnerErrors.AsNoTracking()
+            .Where(e => !e.Archived && (courseId == null || e.CourseId == courseId)).ToArrayAsync(ct);
+        var counts = await MistakeFrequency.Count(db, mistakes, ct);
+        var sources = mistakes.ToDictionary(e => (e.CourseId, e.Id));
+        // Include archived cards until after merging. An archived override must still suppress its source.
+        var saved = await db.Flashcards.AsNoTracking()
+            .Where(c => courseId == null || c.CourseId == courseId).ToArrayAsync(ct);
+        var deck = new List<(CardEntry Card, DateTimeOffset CreatedAt)>();
+        foreach (var item in saved)
         {
-            item.Front = text.Front;
-            item.Back = text.Back;
-            item.Context = text.Context;
-        }, db, ct);
+            var linked = sources.Remove((item.CourseId, item.Id), out var source);
+            if (courseId != null || !item.Archived)
+                deck.Add((Describe(item, linked ? counts[source!] : 0), item.CreatedAt));
+        }
+        foreach (var source in sources.Values)
+        {
+            if (counts[source] < MistakeFrequency.AutomaticCardThreshold) continue;
+            var context = source.Context.Length == 0 ? source.Explanation : source.Context;
+            var card = new CardEntry(source.Id, source.Original, source.Correction, context,
+                source.Version, false, source.CourseId, counts[source]);
+            deck.Add((card, source.CreatedAt));
+        }
+
+        return TypedResults.Ok(deck.OrderByDescending(row => row.Card.Occurrences)
+            .ThenByDescending(row => row.CreatedAt).ThenBy(row => row.Card.CourseId).ThenBy(row => row.Card.Id)
+            .Select(row => row.Card).ToArray());
+    }
+
+    private static CardEntry Describe(Flashcard item, int occurrences) =>
+        new(item.Id, item.Front, item.Back, item.Context, item.Version, item.Archived, item.CourseId, occurrences);
+
+    private static Task<IResult> Create(Guid courseId, CreateCard request, LearningDb db, CancellationToken ct) =>
+        Save(courseId, request.Id, null, false, Normalize(request.Front, request.Back, request.Context), db, ct);
+
+    private static Task<IResult> Update(Guid courseId, Guid id, EditCard request, LearningDb db, CancellationToken ct) =>
+        Save(courseId, id, request.Version, request.Archived,
+            Normalize(request.Front, request.Back, request.Context), db, ct);
+
+    private static async Task<IResult> Save(Guid courseId, Guid id, long? version, bool archived,
+        CardText? text, LearningDb db, CancellationToken ct)
+    {
+        if (text is null) return InvalidText();
+        if (id == Guid.Empty || version < 1) return ApiError.ForStatus(400);
+        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
+            return TypedResults.NotFound();
+
+        // Both POST and the first edit of an automatic card can insert into the same slot.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var key = $"cards:{db.OwnerId}:{courseId}:{id}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+        var card = await db.Flashcards.SingleOrDefaultAsync(c => c.CourseId == courseId && c.Id == id, ct);
+        var source = await db.LearnerErrors.FromSql($"""
+            SELECT * FROM learning."LearnerErrors"
+            WHERE "OwnerId" = {db.OwnerId} AND "CourseId" = {courseId} AND "Id" = {id} AND NOT "Archived"
+            FOR UPDATE
+            """).AsNoTracking().SingleOrDefaultAsync(ct);
+        var frequency = source == null ? 0 : (await MistakeFrequency.Count(db, [source], ct))[source];
+
+        if (card == null)
+        {
+            var derived = frequency >= MistakeFrequency.AutomaticCardThreshold;
+            if (version != null && !derived) return TypedResults.NotFound();
+            if (derived && version != source!.Version) return Conflict();
+
+            card = new Flashcard
+            {
+                OwnerId = db.OwnerId, CourseId = courseId, Id = id, Front = text.Front, Back = text.Back,
+                Context = text.Context, Archived = archived, Version = (version ?? 0) + 1
+            };
+            db.Flashcards.Add(card);
+        }
+        else if (version == null)
+        {
+            if (card.Front != text.Front || card.Back != text.Back || card.Context != text.Context)
+                return Conflict();
+        }
+        else
+        {
+            if (card.Version != version) return Conflict();
+            card.Front = text.Front;
+            card.Back = text.Back;
+            card.Context = text.Context;
+            card.Archived = archived;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return TypedResults.Json(Describe(card, frequency),
+            statusCode: version == null ? StatusCodes.Status201Created : StatusCodes.Status200OK);
     }
 
     private sealed record CardText(string Front, string Back, string Context);

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using EasyLearn.Api.Data;
+using Microsoft.EntityFrameworkCore;
 using static EasyLearn.Api.Data.CourseEntry;
 using static EasyLearn.Api.Data.VocabularyItem;
 
@@ -9,7 +10,7 @@ namespace EasyLearn.Api.Courses;
 internal static class VocabularyEndpoints
 {
     private static readonly CourseEntries<VocabularyItem, VocabularyEntry> Entries =
-        new("vocabulary", Describe, Conflict);
+        new("vocabulary", (item, _, _) => Task.FromResult(Describe(item)), Conflict);
 
     internal sealed record VocabularyEntry(Guid Id, string Term, string Meaning, string Context,
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived);
@@ -31,7 +32,7 @@ internal static class VocabularyEndpoints
     internal static void MapVocabulary(this RouteGroupBuilder api)
     {
         var vocabulary = api.MapGroup("/courses/{courseId:guid}/vocabulary").WithTags("Vocabulary");
-        vocabulary.MapGet("", Entries.List).Produces<VocabularyEntry[]>().ProducesProblem(404);
+        vocabulary.MapGet("", List).Produces<VocabularyEntry[]>().ProducesProblem(404);
         vocabulary.MapGet("/{id:guid}/examples", UsageExamples.List).Produces<string[]>().ProducesProblem(404);
         vocabulary.MapPost("", Create).Produces<VocabularyEntry>(201)
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
@@ -41,6 +42,16 @@ internal static class VocabularyEndpoints
 
     private static VocabularyEntry Describe(VocabularyItem item) =>
         new(item.Id, item.Term, item.Meaning, item.Context, item.Version, item.Archived);
+
+    private static async Task<IResult> List(Guid courseId, LearningDb db, CancellationToken ct)
+    {
+        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
+            return TypedResults.NotFound();
+
+        var items = await db.VocabularyItems.AsNoTracking().Where(e => e.CourseId == courseId)
+            .OrderByDescending(e => e.CreatedAt).ThenBy(e => e.Id).ToArrayAsync(ct);
+        return TypedResults.Ok(items.Select(Describe).ToArray());
+    }
 
     private static async Task<IResult> Create(Guid courseId, CreateVocabulary request,
         LearningDb db, CancellationToken ct)

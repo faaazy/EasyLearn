@@ -32,6 +32,34 @@ public sealed partial class ImportTests(PostgresFixture database) : IClassFixtur
     private static async Task<Progress> Saved(HttpResponseMessage response) =>
         (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Progress>())!;
 
+    private record ImportedMistake(Guid Id, int Occurrences);
+
+    [Fact]
+    public async Task ImportedMistakesCountEachCompletedUserMessageOnlyOnceAcrossBranches()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var course = await CourseId(client);
+        var path = $"/api/courses/{course}";
+        var item = new { id = Guid.NewGuid(), original = "I goed home.", correction = "I went home." };
+        (await client.PostAsJsonAsync($"{path}/mistakes", item)).EnsureSuccessStatusCode();
+        var first = (await Saved(await Start(client, course))).Id;
+        var shared = First with { Text = item.original };
+        await Saved(await Send(client, first, 0, shared, Last with { Text = item.original }));
+        Assert.Empty((await client.GetFromJsonAsync<ImportedMistake[]>($"{path}/cards"))!);
+
+        var second = (await Saved(await Start(client, course, "another", total: 3))).Id;
+        var repeated = new Item("3", "user", item.original);
+        await Saved(await Send(client, second, 0, shared, repeated));
+        Assert.Empty((await client.GetFromJsonAsync<ImportedMistake[]>($"{path}/cards"))!);
+        var final = new Item("4", "assistant", item.original);
+        await Saved(await Send(client, second, 2, final));
+        await Saved(await Send(client, second, 0, shared, repeated, final));
+        var expected = new ImportedMistake(item.id, 2);
+        foreach (var route in new[] { $"{path}/mistakes", $"{path}/cards", "/api/cards" })
+            Assert.Equal(expected, Assert.Single((await client.GetFromJsonAsync<ImportedMistake[]>(route))!));
+    }
+
     [Fact]
     public async Task VocabularyOnlyUsesCompletedImportsAndDeduplicatesMatchingSentences()
     {

@@ -1,27 +1,12 @@
-using System.Linq.Expressions;
 using EasyLearn.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace EasyLearn.Api.Courses;
 
 internal sealed class CourseEntries<TItem, TResponse>(
-    string collection, Func<TItem, TResponse> describe, Func<IResult> conflict,
-    Expression<Func<TItem, int>>? priority = null)
+    string collection, Func<TItem, LearningDb, CancellationToken, Task<TResponse>> describe, Func<IResult> conflict)
     where TItem : CourseEntry
 {
-    internal async Task<IResult> List(Guid courseId, LearningDb db, CancellationToken ct)
-    {
-        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
-            return TypedResults.NotFound();
-
-        var query = db.Set<TItem>().AsNoTracking().Where(e => e.CourseId == courseId);
-        var ordered = priority is null
-            ? query.OrderByDescending(e => e.CreatedAt)
-            : query.OrderByDescending(priority).ThenByDescending(e => e.CreatedAt);
-        var items = await ordered.ThenBy(e => e.Id).ToArrayAsync(ct);
-        return TypedResults.Ok(items.Select(describe).ToArray());
-    }
-
     internal async Task<IResult> Create(TItem entry, Func<TItem, bool> matches, LearningDb db, CancellationToken ct)
     {
         if (entry.Id == Guid.Empty) return ApiError.ForStatus(400);
@@ -45,7 +30,7 @@ internal sealed class CourseEntries<TItem, TResponse>(
             return conflict();
 
         await transaction.CommitAsync(ct);
-        return TypedResults.Json(describe(item), statusCode: StatusCodes.Status201Created);
+        return TypedResults.Json(await describe(item, db, ct), statusCode: StatusCodes.Status201Created);
     }
 
     internal async Task<IResult> Update(Guid courseId, Guid id, long version, bool archived,
@@ -67,6 +52,6 @@ internal sealed class CourseEntries<TItem, TResponse>(
         {
             return conflict();
         }
-        return TypedResults.Ok(describe(item));
+        return TypedResults.Ok(await describe(item, db, ct));
     }
 }
