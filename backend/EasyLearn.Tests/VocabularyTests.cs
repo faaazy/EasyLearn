@@ -32,6 +32,31 @@ public sealed class VocabularyTests(PostgresFixture database) : IClassFixture<Po
         client.PutAsJsonAsync($"{path}/{item.Id}", new { item.Term, item.Meaning, item.Context, item.Version, item.Archived });
 
     [Fact]
+    public async Task ExamplesAreLiteralCourseScopedAndExcludeTheSavedContext()
+    {
+        await using var app = database.CreateApp();
+        using var owner = app.CreateClient();
+        var path = await Vocabulary(owner);
+        var item = Example() with { Term = "RESERVATION", Context = "" };
+        (await Post(owner, path, item)).EnsureSuccessStatusCode();
+        var url = $"{path}/{item.Id}/examples";
+        Assert.Equal(["I have a reservation."], await Read<string[]>(await owner.GetAsync(url)));
+        (await Put(owner, path, item with { Context = "I have a reservation." })).EnsureSuccessStatusCode();
+        Assert.Empty(await Read<string[]>(await owner.GetAsync(url)));
+        var partial = Example() with { Term = "serv" };
+        (await Post(owner, path, partial)).EnsureSuccessStatusCode();
+        Assert.Empty(await Read<string[]>(await owner.GetAsync($"{path}/{partial.Id}/examples")));
+        await using var other = database.CreateApp();
+        using var stranger = other.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(url)).StatusCode);
+        var course = await Read<Course>(await owner.PostAsJsonAsync("/api/courses",
+            new { title = "Other", studyLanguage = "en", explanationLanguage = "ru" }), HttpStatusCode.Created);
+        var second = $"/api/courses/{course.Id}/vocabulary";
+        (await Post(owner, second, item)).EnsureSuccessStatusCode();
+        Assert.Empty(await Read<string[]>(await owner.GetAsync($"{second}/{item.Id}/examples")));
+    }
+
+    [Fact]
     public async Task ParallelRetriesCreateOneItemAndChangedPayloadConflicts()
     {
         await using var app = database.CreateApp();

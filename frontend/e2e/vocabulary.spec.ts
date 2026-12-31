@@ -112,3 +112,38 @@ test('archiving a stale entry shows the newer meaning and leaves it active', asy
   await expect(dialog.getByText('проездной билет')).toBeVisible()
   await expect(dialog.getByLabel('В архив · ticket')).toBeVisible()
 })
+
+test('course examples and local speech work without sending a lookup to a dictionary', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      cancel() {},
+      getVoices: () => [{ lang: 'en-US', localService: false }, { lang: 'en-GB', localService: true }],
+      speak: (phrase: SpeechSynthesisUtterance) => {
+        document.body.dataset.spoken = phrase.voice?.lang + ' ' + phrase.text
+      },
+    } })
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', {
+      value: class { constructor(public text: string) {} },
+    })
+  })
+  await lesson(page)
+  const courseId = page.url().split('/').at(-2)
+  await page.request.post('/api/courses/' + courseId + '/vocabulary', {
+    data: { id: randomUUID(), term: 'check in', meaning: 'зарегистрироваться' },
+  })
+  const example = 'Can we check in early?'
+  await page.getByLabel('Напишите сообщение…').fill(example)
+  await page.getByRole('button', { name: 'Отправить' }).click()
+  await expect(page.getByRole('log').getByText(example, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Словарь', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Послушать · check in').click()
+  await expect(page.locator('body')).toHaveAttribute('data-spoken', 'en-GB check in')
+  await dialog.getByText('Примеры', { exact: true }).click()
+  await dialog.getByLabel('Послушать · ' + example).click()
+  await expect(page.locator('body')).toHaveAttribute('data-spoken', 'en-GB ' + example)
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', /\?q=check%20in$/)
+  await page.evaluate(() => { window.speechSynthesis.getVoices = () => [] })
+  await dialog.getByLabel('Послушать · check in').click()
+  await expect(dialog.getByRole('status')).toContainText('нет доступного английского голоса')
+})

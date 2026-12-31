@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Archive, ArchiveRestore, BookOpenText, Pencil, Plus, Search, X } from 'lucide-react'
 import { request } from './api'
 import { Failure } from './shared'
+import { WordExamples } from './WordExamples'
 import './vocabulary.css'
 
 export type Clip = { term?: string; context?: string }
@@ -141,6 +142,7 @@ export default function Vocabulary({ courseId, clip, close }: {
                 <h3>{entry.term}</h3>
                 <p>{entry.meaning}</p>
                 {entry.context && <blockquote>{entry.context}</blockquote>}
+                <WordExamples key={entry.term} path={path + "/" + entry.id + "/examples"} term={entry.term} />
               </div>
               <button aria-label={t('editWord') + ' · ' + entry.term} title={t('editWord')} disabled={save.isPending}
                 onClick={() => { save.reset(); setDraft(entry) }}><Pencil size={17} /></button>

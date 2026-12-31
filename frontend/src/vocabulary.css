@@ -46,3 +46,10 @@ dialog.vocabulary {
   .word-tools [aria-pressed] { flex: 1 }
   .vocabulary input { font-size: 1rem }
 }
+.word-examples { margin: 6px 0 0; font-size: .88rem }
+.word-examples button { gap: 5px; padding: 0 8px; color: var(--accent) }
+.word-examples button:first-child { margin-left: -8px }
+.word-examples strong { display: block; margin-top: 8px }
+.word-examples a { display: inline-block; color: var(--accent); margin: 12px 0 4px; text-decoration: underline }
+.word-examples a svg { display: inline; vertical-align: middle }
+.word-examples blockquote button { vertical-align: middle; margin: 0 }

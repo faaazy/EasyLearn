@@ -29,6 +29,7 @@ internal static class VocabularyEndpoints
     {
         var vocabulary = api.MapGroup("/courses/{courseId:guid}/vocabulary").WithTags("Vocabulary");
         vocabulary.MapGet("", List).Produces<VocabularyEntry[]>().ProducesProblem(404);
+        vocabulary.MapGet("/{id:guid}/examples", UsageExamples.List).Produces<string[]>().ProducesProblem(404);
         vocabulary.MapPost("", Create).Produces<VocabularyEntry>(201)
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         vocabulary.MapPut("/{id:guid}", Update).Produces<VocabularyEntry>()
