@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentProps } from 'react'
 import { AuthClient, type Session } from '@supabase/auth-js'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+import { LoaderCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import App from './App'
 import SignIn from './SignIn'
 import { Failure as ConnectionFailure } from './shared'
-import { request, type Course } from './api'
+import { requestCoursesForSession } from './api'
 import { clearPrivateData, endSession, project, publishable, refreshToken, startSession } from './session'
 
 type Failure = ComponentProps<typeof SignIn>['error']
@@ -33,6 +34,25 @@ function configure() {
 const auth = configure()
 let active: { id: string; client: QueryClient; verified: boolean } | undefined
 let leaving = false
+
+function ConnectionStatus() {
+  const { t } = useTranslation()
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 3000)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return (
+    <div role="status">
+      <strong>
+        <LoaderCircle aria-hidden="true" size={20} className="motion-safe:animate-spin" />
+        {t('loading')}
+      </strong>
+      {slow && <p>{t('serverStartup')}</p>}
+    </div>
+  )
+}
 
 export default function AuthGate({ createClient }: { createClient: () => QueryClient }) {
   const { t } = useTranslation()
@@ -63,7 +83,7 @@ export default function AuthGate({ createClient }: { createClient: () => QueryCl
   function verify(client: QueryClient) {
     setState({ busy: true })
     // Supabase authenticates the account. Only the API can grant access to this workspace.
-    void request<Course[]>('courses').then(courses => {
+    void requestCoursesForSession().then(courses => {
       if (active?.client !== client) return
       active.verified = true
       client.setQueryData(['courses'], courses)
@@ -114,7 +134,7 @@ export default function AuthGate({ createClient }: { createClient: () => QueryCl
   )
   if (active) return (
     <main className="session-check panel">
-      {state.busy ? <p role="status">{t('loading')}</p> : (
+      {state.busy ? <ConnectionStatus /> : (
         <ConnectionFailure error={new Error('unavailable')} retry={() => active && verify(active.client)} />
       )}
       <button className="under" onClick={() => void leave()}>{t('signOut')}</button>

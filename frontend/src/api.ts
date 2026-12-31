@@ -22,13 +22,29 @@ export type Message = {
 }
 export type Page = { items: Message[]; nextBefore: string | null }
 
-export async function request<T>(
+// The first read may wake the free Render instance. Writes keep their shorter
+// deadline and are never replayed by this transport.
+export function requestCoursesForSession(): Promise<Course[]> {
+  return send<Course[]>('courses', 'GET', undefined, undefined, 70_000)
+}
+
+export function request<T>(
   path: string,
   method = 'GET',
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(15000)
+  return send<T>(path, method, body, signal, 15_000)
+}
+
+async function send<T>(
+  path: string,
+  method: string,
+  body: unknown,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(timeoutMs)
   try {
     const auth = authorization()
     const signals = [timeout]

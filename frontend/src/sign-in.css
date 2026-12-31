@@ -52,4 +52,7 @@
   .journal-scene .book { display:none }
 }
 .session-check { grid-row:1 / -1; margin:auto; padding:24px; width:min(92%,460px) }
+.session-check strong { display:flex; align-items:center; gap:10px; font-weight:600 }
+.session-check svg { color:var(--accent) }
+.session-check p { margin-top:8px }
 .session-check > button { margin-top:14px }

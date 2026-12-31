@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 
 const issuer = 'https://sample.supabase.co/auth/v1'
 const logout = issuer + '/logout?scope=local'
@@ -70,15 +70,26 @@ async function profile(page: Page, owner: boolean, localApi = false) {
   await expect(card).toHaveCount(0)
   expect(requests).toBe(0)
 
-  async function signIn(english = false) {
+  async function submit(english = false) {
     await page.getByLabel(english ? 'Email' : 'Электронная почта').fill(email)
     await page.getByLabel(english ? 'Password' : 'Пароль', { exact: true }).fill(password)
-    const response = page.waitForResponse('**/api/courses')
     await page.getByRole('button', { name: english ? 'Sign in' : 'Войти', exact: true }).click()
+  }
+
+  async function signIn(english = false) {
+    const response = page.waitForResponse('**/api/courses')
+    await submit(english)
     expect((await response).status()).toBe(owner ? 200 : 401)
   }
 
-  return { signIn, card, token, refresh, requests: () => requests }
+  return { signIn, submit, card, token, refresh, requests: () => requests }
+}
+
+async function holdCourses(page: Page) {
+  let capture!: (route: Route) => void
+  const pending = new Promise<Route>(resolve => { capture = resolve })
+  await page.route('**/api/courses', capture, { times: 1 })
+  return { pending }
 }
 
 test('only the owner can resume courses and signing out clears private data', async ({
@@ -147,18 +158,53 @@ test('only the owner can resume courses and signing out clears private data', as
   await expect(owner.card).toBeVisible()
 })
 
-test('temporary API outage keeps the pending message and lets the owner retry', async ({ page }) => {
+test('slow startup keeps the pending message and lets the owner retry after a 503', async ({ page }) => {
+  await page.clock.install()
   const owner = await profile(page, true)
+  let courses = 0
+  page.on('request', request => {
+    if (request.url().endsWith('/api/courses')) courses++
+  })
   await owner.signIn()
   await expect(owner.card).toBeVisible()
+  expect(courses).toBe(1)
   await page.evaluate(() => sessionStorage.setItem('pending/a', 'saved draft'))
-  await page.route('**/api/courses', route => route.fulfill({ status: 503 }), { times: 1 })
+  const { pending } = await holdCourses(page)
   await page.reload()
+  const route = await pending
+  const status = page.getByRole('status')
+  await expect(status).toHaveText('Подключение…')
+  await page.clock.fastForward(3000)
+  await expect(status).toContainText('запуск сервера может занять до минуты')
+  await expect(owner.card).toHaveCount(0)
+  await route.fulfill({ status: 503 })
   await expect(page.getByRole('alert')).toContainText('Не удалось подключиться')
   await expect(owner.card).toHaveCount(0)
+  expect(courses).toBe(2)
   await page.getByRole('button', { name: 'Повторить' }).click()
   await expect(owner.card).toBeVisible()
+  expect(courses).toBe(3)
   expect(await page.evaluate(() => sessionStorage.getItem('pending/a'))).toBe('saved draft')
+})
+
+test('the owner can sign out while the first course request is still pending', async ({ page }) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 360, height: 740 })
+  const owner = await profile(page, true)
+  const { pending } = await holdCourses(page)
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await owner.submit(true)
+  const route = await pending
+  expect(route.request().method()).toBe('GET')
+  expect(route.request().headers().authorization).toBe('Bearer ' + owner.token)
+  await expect(page.getByRole('status')).toHaveText('Connecting…')
+  await page.clock.fastForward(3000)
+  await expect(page.getByRole('status')).toContainText('the server may take up to a minute to start')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Email')).toBeVisible()
+  await route.fulfill({ json: [course] })
+  await expect(owner.card).toHaveCount(0)
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(owner.refresh)
 })
 
 test('mobile sign-in rejects an invalid password without opening the API', async ({ page }) => {

@@ -115,6 +115,8 @@ export default function App({ signOut }: { signOut?: () => void }) {
   const today = !importing && page !== 'courses'
   const courses = useQuery({
     queryKey: ['courses'],
+    // AuthGate already fetched the courses for this session.
+    refetchOnMount: !secured,
     enabled: !importing,
     refetchOnWindowFocus: secured,
     queryFn: ({ signal }) => request<Course[]>('courses', 'GET', undefined, signal),
