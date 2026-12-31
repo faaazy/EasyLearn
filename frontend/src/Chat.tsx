@@ -2,14 +2,19 @@ import LessonContext from './LessonContext'
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Feather, MessageCirclePlus, Send } from 'lucide-react'
+import { BookmarkPlus, Feather, MessageCirclePlus, Send } from 'lucide-react'
 import { request, type Conversation, type Page } from './api'
 import { TaskSource } from './import/RestoreTask'
 import { Failure } from './shared'
+import type { Clip } from './Vocabulary'
 
 type Outgoing = { clientMessageId: string; text: string }
 
-export default function Chat({ courseId, active }: { courseId: string; active: Conversation }) {
+export default function Chat({ courseId, active, addWord }: {
+  courseId: string
+  active: Conversation
+  addWord: (clip: Clip) => void
+}) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const path = 'conversations/' + active.id + '/messages'
@@ -102,6 +107,17 @@ export default function Chat({ courseId, active }: { courseId: string; active: C
             <strong>
               {m.role === 'demo' && <Feather size={16} />}
               {t(m.role === 'demo' ? 'demo' : 'you')}
+              <button className="clip-word" title={t('clipWord')} aria-label={t('clipWord')}
+                aria-haspopup="dialog" onMouseDown={event => event.preventDefault()}
+                onClick={event => {
+                  const paragraph = event.currentTarget.closest('article')?.querySelector('p')
+                  const selection = window.getSelection()
+                  const term = selection?.rangeCount && paragraph?.contains(selection.getRangeAt(0).commonAncestorContainer)
+                    ? selection.toString().trim() : ''
+                  addWord({ term: term.length <= 160 ? term : '', context: m.text })
+                }}>
+                <BookmarkPlus size={17} />
+              </button>
             </strong>
             <p>{m.text}</p>
           </article>
