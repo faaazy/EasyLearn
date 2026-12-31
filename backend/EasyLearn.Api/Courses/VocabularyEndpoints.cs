@@ -1,13 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using EasyLearn.Api.Data;
-using Microsoft.EntityFrameworkCore;
+using static EasyLearn.Api.Data.CourseEntry;
 using static EasyLearn.Api.Data.VocabularyItem;
 
 namespace EasyLearn.Api.Courses;
 
 internal static class VocabularyEndpoints
 {
+    private static readonly CourseEntries<VocabularyItem, VocabularyEntry> Entries =
+        new("vocabulary", Describe, Conflict);
+
     internal sealed record VocabularyEntry(Guid Id, string Term, string Meaning, string Context,
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived);
 
@@ -28,7 +31,7 @@ internal static class VocabularyEndpoints
     internal static void MapVocabulary(this RouteGroupBuilder api)
     {
         var vocabulary = api.MapGroup("/courses/{courseId:guid}/vocabulary").WithTags("Vocabulary");
-        vocabulary.MapGet("", List).Produces<VocabularyEntry[]>().ProducesProblem(404);
+        vocabulary.MapGet("", Entries.List).Produces<VocabularyEntry[]>().ProducesProblem(404);
         vocabulary.MapGet("/{id:guid}/examples", UsageExamples.List).Produces<string[]>().ProducesProblem(404);
         vocabulary.MapPost("", Create).Produces<VocabularyEntry>(201)
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
@@ -39,73 +42,30 @@ internal static class VocabularyEndpoints
     private static VocabularyEntry Describe(VocabularyItem item) =>
         new(item.Id, item.Term, item.Meaning, item.Context, item.Version, item.Archived);
 
-    private static async Task<IResult> List(Guid courseId, LearningDb db, CancellationToken ct)
-    {
-        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
-            return TypedResults.NotFound();
-
-        var entries = await db.VocabularyItems.AsNoTracking().Where(v => v.CourseId == courseId)
-            .OrderByDescending(v => v.CreatedAt).ThenBy(v => v.Id).Select(v => Describe(v)).ToArrayAsync(ct);
-        return TypedResults.Ok(entries);
-    }
-
     private static async Task<IResult> Create(Guid courseId, CreateVocabulary request,
         LearningDb db, CancellationToken ct)
     {
-        if (request.Id == Guid.Empty) return ApiError.ForStatus(400);
         var text = Normalize(request.Term, request.Meaning, request.Context);
         if (text is null) return InvalidText();
-        if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
-            return TypedResults.NotFound();
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Concurrent retries may arrive at different API instances before the first insert.
-        var key = $"vocabulary:{db.OwnerId}:{courseId}:{request.Id}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
-        var item = await db.VocabularyItems.SingleOrDefaultAsync(
-            v => v.CourseId == courseId && v.Id == request.Id, ct);
-        if (item is null)
+        var entry = new VocabularyItem
         {
-            item = new VocabularyItem
-            {
-                OwnerId = db.OwnerId, CourseId = courseId, Id = request.Id,
-                Term = text.Term, Meaning = text.Meaning, Context = text.Context
-            };
-            db.VocabularyItems.Add(item);
-            await db.SaveChangesAsync(ct);
-        }
-        else if (item.Term != text.Term || item.Meaning != text.Meaning || item.Context != text.Context)
-            return Conflict();
-
-        await transaction.CommitAsync(ct);
-        return TypedResults.Json(Describe(item), statusCode: StatusCodes.Status201Created);
+            CourseId = courseId, Id = request.Id, Term = text.Term, Meaning = text.Meaning, Context = text.Context
+        };
+        return await Entries.Create(entry, existing => existing.Term == text.Term &&
+            existing.Meaning == text.Meaning && existing.Context == text.Context, db, ct);
     }
 
     private static async Task<IResult> Update(Guid courseId, Guid id, EditVocabulary request,
         LearningDb db, CancellationToken ct)
     {
-        if (id == Guid.Empty || request.Version < 1) return ApiError.ForStatus(400);
         var text = Normalize(request.Term, request.Meaning, request.Context);
         if (text is null) return InvalidText();
-
-        var item = await db.VocabularyItems.SingleOrDefaultAsync(
-            v => v.CourseId == courseId && v.Id == id, ct);
-        if (item is null) return TypedResults.NotFound();
-        if (item.Version != request.Version) return Conflict();
-
-        item.Term = text.Term;
-        item.Meaning = text.Meaning;
-        item.Context = text.Context;
-        item.Archived = request.Archived;
-        try
+        return await Entries.Update(courseId, id, request.Version, request.Archived, item =>
         {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Conflict();
-        }
-        return TypedResults.Ok(Describe(item));
+            item.Term = text.Term;
+            item.Meaning = text.Meaning;
+            item.Context = text.Context;
+        }, db, ct);
     }
 
     private sealed record EntryText(string Term, string Meaning, string Context);

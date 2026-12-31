@@ -21,6 +21,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<CourseCover> CourseCovers => Set<CourseCover>();
     internal DbSet<ActivityMark> ActivityMarks => Set<ActivityMark>();
     internal DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
+    internal DbSet<LearnerError> LearnerErrors => Set<LearnerError>();
 
     internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
         Database.ExecuteSqlAsync($"""
@@ -45,9 +46,8 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         profiles.HasKey(p => new { p.OwnerId, p.CourseId });
         profiles.Property(p => p.MethodSourcesJson).HasDefaultValue("[]");
 
-        var vocabulary = model.Entity<VocabularyItem>();
-        vocabulary.HasKey(v => new { v.OwnerId, v.CourseId, v.Id });
-        vocabulary.HasOne<Course>().WithMany().HasForeignKey(v => new { v.OwnerId, v.CourseId });
+        ConfigureEntry<VocabularyItem>();
+        ConfigureEntry<LearnerError>();
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });
@@ -111,7 +111,6 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
 
         Scope<Course>();
         Scope<LearningProfile>();
-        Scope<VocabularyItem>();
         Scope<Conversation>();
         Scope<ConversationState>();
         Scope<Message>();
@@ -122,6 +121,14 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         Scope<OwnerActivity>();
         Scope<CourseCover>();
         Scope<ActivityMark>();
+
+        void ConfigureEntry<T>() where T : CourseEntry
+        {
+            var entries = model.Entity<T>();
+            entries.HasKey(e => new { e.OwnerId, e.CourseId, e.Id });
+            entries.HasOne<Course>().WithMany().HasForeignKey(e => new { e.OwnerId, e.CourseId });
+            Scope<T>();
+        }
 
         void Scope<T>() where T : OwnedRow
         {

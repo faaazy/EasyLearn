@@ -376,6 +376,55 @@ namespace EasyLearn.Api.Migrations
                     b.ToTable("ImportedMessages", "learning");
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.LearnerError", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Context")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Correction")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Explanation")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Original")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "CourseId", "Id");
+
+                    b.ToTable("LearnerErrors", "learning");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.LearningProfile", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -610,6 +659,15 @@ namespace EasyLearn.Api.Migrations
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.ImportedMessage", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Course", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.LearnerError", b =>
                 {
                     b.HasOne("EasyLearn.Api.Data.Course", null)
                         .WithMany()
