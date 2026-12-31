@@ -1,4 +1,4 @@
-.courseBar .vocabulary-open + .tool { margin-left: 0 }
+.courseBar .tool + .tool { margin-left: 0 }
 .history .clip-word {
   display: grid; place-items: center; color: inherit; margin: -5px 0; width: 30px; height: 30px;
   border-radius: 8px; opacity: .85;
@@ -53,3 +53,4 @@ dialog.vocabulary {
 .word-examples a { display: inline-block; color: var(--accent); margin: 12px 0 4px; text-decoration: underline }
 .word-examples a svg { display: inline; vertical-align: middle }
 .word-examples blockquote button { vertical-align: middle; margin: 0 }
+.vocabulary li .mistake-original { color: var(--accent); margin-bottom: 5px }

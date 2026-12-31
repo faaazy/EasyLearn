@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpenText, NotebookPen, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
+import { ArrowLeft, BookOpenText, SpellCheck, NotebookPen, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
 import { kinds, type Course, type Conversation } from './api'
 import Chat from './Chat'
 import Vocabulary, { type Clip } from './Vocabulary'
@@ -63,6 +63,11 @@ export default function Workspace({ course, active }: { course: Course; active: 
           aria-haspopup="dialog" onClick={() => setVocabulary({})}>
           <BookOpenText size={19} />
           <span>{t('vocabulary')}</span>
+        </button>
+        <button className="tool" aria-label={t('mistakes')} title={t('mistakes')}
+          aria-haspopup="dialog" onClick={() => setVocabulary({ mistakes: true })}>
+          <SpellCheck size={19} />
+          <span>{t('mistakes')}</span>
         </button>
         <button
           className="tool"
