@@ -20,6 +20,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<OwnerActivity> OwnerActivities => Set<OwnerActivity>();
     internal DbSet<CourseCover> CourseCovers => Set<CourseCover>();
     internal DbSet<ActivityMark> ActivityMarks => Set<ActivityMark>();
+    internal DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
 
     internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
         Database.ExecuteSqlAsync($"""
@@ -43,6 +44,10 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         var profiles = model.Entity<LearningProfile>();
         profiles.HasKey(p => new { p.OwnerId, p.CourseId });
         profiles.Property(p => p.MethodSourcesJson).HasDefaultValue("[]");
+
+        var vocabulary = model.Entity<VocabularyItem>();
+        vocabulary.HasKey(v => new { v.OwnerId, v.CourseId, v.Id });
+        vocabulary.HasOne<Course>().WithMany().HasForeignKey(v => new { v.OwnerId, v.CourseId });
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });
@@ -106,6 +111,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
 
         Scope<Course>();
         Scope<LearningProfile>();
+        Scope<VocabularyItem>();
         Scope<Conversation>();
         Scope<ConversationState>();
         Scope<Message>();

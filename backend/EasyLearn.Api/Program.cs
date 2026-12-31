@@ -44,6 +44,7 @@ if (app.Environment.IsDevelopment())
 
 var api = app.MapGroup("/api").ProducesProblem(401);
 api.MapCourses();
+api.MapVocabulary();
 api.MapActivity();
 api.MapMessages();
 api.MapImports();
