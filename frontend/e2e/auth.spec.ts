@@ -254,3 +254,43 @@ test('offline reload keeps the sign-in shell but never restores a signed-out cou
   await context.setOffline(false)
   await expect(page.getByText('Sign in to pick up where you left off.')).toBeVisible()
 })
+
+test('a desktop lesson continues on a phone and sign-out protects its direct link', async ({
+  page, browser, baseURL,
+}) => {
+  const desktop = await profile(page, true, true)
+  await desktop.signIn()
+  const marker = randomUUID().slice(0, 8)
+  const first = 'A table for two, please. ' + marker
+  const next = 'May I have the menu? ' + marker
+  const send = async (target: Page, line: string) => {
+    await target.getByLabel('Напишите сообщение…').fill(line)
+    await target.getByRole('button', { name: 'Отправить' }).click()
+    await expect(target.getByRole('log').getByText(line, { exact: true })).toHaveCount(1)
+  }
+  await page.locator('.courseCard').filter({ hasText: 'English for travel' })
+    .getByRole('link', { name: 'Основной урок' }).click()
+  await send(page, first)
+  const link = page.url()
+  const phone = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
+  try {
+    const mobile = await phone.newPage()
+    const second = await profile(mobile, true, true)
+    await second.signIn()
+    await mobile.locator('a.brand').click()
+    await mobile.getByText('Продолжить занятие').click()
+    await expect(mobile).toHaveURL(link)
+    await expect(mobile.getByRole('log').getByText(first, { exact: true })).toHaveCount(1)
+    await send(mobile, next)
+    await mobile.getByRole('button', { name: 'Выйти' }).click()
+    await expect(mobile.getByLabel('Электронная почта')).toBeVisible()
+    await mobile.goto(link)
+    await mobile.reload()
+    await expect(mobile.getByLabel('Электронная почта')).toBeVisible()
+    await expect(mobile.getByRole('log')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('log').getByText(next, { exact: true })).toHaveCount(1)
+  } finally {
+    await phone.close()
+  }
+})
