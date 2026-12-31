@@ -38,7 +38,7 @@ test('a correction can be found, edited and archived from another branch on a ph
   await expect(dialog.getByText('В словаре пока пусто')).toBeVisible()
 })
 
-test('frequent mistakes rise to the top and the count survives reload', async ({ page }) => {
+test('repeated messages in one course create a priority card in both decks', async ({ page }) => {
   const created = await page.request.post('/api/courses', {
     data: { title: 'Frequent mistakes', studyLanguage: 'en', explanationLanguage: 'ru' },
   })
@@ -54,12 +54,47 @@ test('frequent mistakes rise to the top and the count survives reload', async ({
   await open.click()
   const first = page.getByRole('dialog').getByRole('listitem').first()
   await expect(first).toContainText('She works')
-  await page.getByLabel('Отметить повтор ошибки · I am agree').click()
-  await expect(first).toContainText('I agree')
-  await expect(first).toContainText('Случаев · 2')
+  await expect(page.getByRole('button', { name: /число случаев|повтор ошибки/ })).toHaveCount(0)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Закрыть').click()
+  const conversations = await (await page.request.get('/api/courses/' + id + '/conversations')).json()
+  for (const [index, thread] of conversations.slice(0, 2).entries()) {
+    const response = await page.request.post('/api/conversations/' + thread.id + '/messages', {
+      data: { clientMessageId: crypto.randomUUID(), text: 'I am agree.' },
+    })
+    expect(response.ok()).toBeTruthy()
+    if (index === 0) expect(await (await page.request.get('/api/courses/' + id + '/cards')).json()).toEqual([])
+  }
+  const other = await page.request.post('/api/courses', {
+    data: { title: 'Separate course', studyLanguage: 'en', explanationLanguage: 'ru' },
+  })
+  const otherId = (await other.json()).id
+  const saved = await page.request.post('/api/courses/' + otherId + '/cards', {
+    data: { id: crypto.randomUUID(), front: 'A separate prompt', back: 'Another course' },
+  })
+  expect(saved.ok()).toBeTruthy()
   await page.reload()
   await open.click()
-  await expect(first).toContainText('Случаев · 2')
-  await first.getByLabel('Уменьшить число случаев · I am agree').click()
-  await expect(first).toContainText('She works')
+  await expect(first).toContainText('I agree')
+  await expect(first).toContainText('Частая ошибка')
+  await dialog.getByLabel('Закрыть').click()
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click()
+  await expect(dialog.getByRole('listitem')).toHaveCount(1)
+  await expect(first).toContainText('I am agree')
+  await dialog.getByLabel('Закрыть').click()
+  await page.goto('/#/')
+  await page.getByRole('button', { name: 'Все карточки' }).click()
+  await expect(first).toContainText('Frequent mistakes')
+  await expect(dialog.getByText('A separate prompt')).toBeVisible()
+  await dialog.getByRole('button', { name: /Тренировка/ }).click()
+  await expect(dialog.getByText('I am agree', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('I agree', { exact: true })).toHaveCount(0)
+  const question = dialog.locator(".question-card")
+  const top = await question.evaluate(el => el.getBoundingClientRect().top)
+  await dialog.getByText('Не помню').click()
+  await expect(dialog.getByText('I agree', { exact: true })).toBeVisible()
+  await expect(dialog.locator('.answer-card')).toHaveCSS('animation-name', 'draw-answer')
+  expect(await question.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(top, 0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(dialog.locator('.answer-card')).toHaveCSS('animation-name', 'none')
 })

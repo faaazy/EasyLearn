@@ -8,21 +8,19 @@ import { WordExamples } from './WordExamples'
 import CardPractice, { type CardText } from './CardPractice'
 import './vocabulary.css'
 
-export type Clip = { cards?: boolean; seed?: CardText; mistakes?: boolean; term?: string; context?: string }
+export type Clip = { cards?: boolean; seed?: CardText & { id?: string }; mistakes?: boolean; term?: string; context?: string }
 type Entry = {
   id: string
   context: string
+  occurrences?: number
+  courseId?: string
   version: number
   archived: boolean
-} & (CardText | { term: string; meaning: string } | { original: string; correction: string; explanation: string; occurrences?: number })
+} & (CardText | { term: string; meaning: string } | { original: string; correction: string; explanation: string })
 
 const cardFields = ['front', 'back', 'context'] as const
 const wordFields = ['term', 'meaning', 'context'] as const
 const mistakeFields = ['original', 'correction', 'explanation', 'context'] as const
-function frequency(entry: Entry) {
-  return 'original' in entry ? entry.occurrences ?? 1 : 0
-}
-
 function values(entry: Entry) {
   if ('front' in entry) return [entry.front, entry.back, entry.context]
   return 'term' in entry ? [entry.term, entry.meaning, entry.context]
@@ -47,7 +45,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   courseId: string
   clip: Clip
   close: () => void
-  makeCard: (seed: CardText) => void
+  makeCard: (seed: NonNullable<Clip["seed"]>) => void
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -64,17 +62,24 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   const [search, setSearch] = useState('')
   const entries = useQuery({
     queryKey: [path],
+    gcTime: cards || mistakes ? 0 : undefined,
     queryFn: ({ signal }) => request<Entry[]>(path, 'GET', undefined, signal),
   })
+  // Reopen a manually saved copy instead of posting another card for the same mistake.
+  const sourceCard = clip.seed?.id ? entries.data?.find(e => e.id === clip.seed?.id) : undefined
+  useEffect(() => {
+    if (sourceCard) setDraft(current => current?.version === 0 && current.id === sourceCard.id ? sourceCard : current)
+  }, [sourceCard])
   const save = useMutation({
-    mutationFn: ({ id, version, archived, ...text }: Entry) => version
+    mutationFn: ({ id, version, archived, occurrences, courseId, ...text }: Entry) => version
       ? request<Entry>(path + '/' + id, 'PUT', { version, archived, ...text })
       : request<Entry>(path, 'POST', { id, ...text }),
     async onSuccess(entry) {
       await client.cancelQueries({ queryKey: [path] })
       client.setQueryData<Entry[]>([path], old => [entry, ...(old ?? []).filter(e => e.id !== entry.id)])
       void client.invalidateQueries({ queryKey: [path] })
-      if (!('original' in entry && !draft && entry.archived === archived)) setSearch('')
+      if (mistakes) void client.invalidateQueries({ queryKey: ['courses/' + courseId + '/cards'] })
+      setSearch('')
       setArchived(entry.archived)
       setDraft(null)
     },
@@ -97,7 +102,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   const query = search.trim().toLowerCase()
   const matches = list.filter(e => e.archived === archived &&
     ('front' in e ? [e.front] : values(e)).some(value => value.toLowerCase().includes(query)))
-  if (mistakes) matches.sort((a, b) => frequency(b) - frequency(a))
+  if (mistakes || cards) matches.sort((a, b) => (b.occurrences ?? 0) - (a.occurrences ?? 0))
   const conflict = save.error?.message === 'conflict'
   const latest = list.find(e => e.id === save.variables?.id)
   const fields = {
@@ -107,7 +112,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   } as const
   const limits = { front: 500, back: 1000, term: 160, meaning: 500, context: 1000, original: 500, correction: 500, explanation: 1000 }
   const same = draft && 'original' in draft && draft.original.trim() && draft.original.trim() === draft.correction.trim()
-  const valid = draft && !same && values(draft).slice(0, 2).every(value => value.trim())
+  const valid = draft && !(clip.seed?.id && entries.isPending) && !same && values(draft).slice(0, 2).every(value => value.trim())
   return (
     <dialog ref={ref} className="vocabulary" aria-labelledby="word-title"
       onCancel={event => { event.preventDefault(); if (!save.isPending) close() }}>
@@ -126,7 +131,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
               id: 'word-' + field,
               value: values(draft)[index],
               maxLength: limits[field],
-              disabled: save.isPending,
+              disabled: save.isPending || !!(clip.seed?.id && entries.isPending),
               required: index < 2,
               onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
                 setDraft({ ...draft, [field]: event.target.value }),
@@ -155,6 +160,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
             disabled={save.isPending} onClick={() => setPractice(matches.filter(e => 'front' in e))}>
             <Layers size={17} />{t('practiceCards')} · {matches.length}
           </button>}
+          {mistakes && !archived && <p className="auto-hint">{t('autoCounting')}</p>}
           <div className="word-search">
             <Search size={17} />
             <input type="search" aria-label={t(searchLabel)} placeholder={t(searchLabel)} value={search}
@@ -187,22 +193,14 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
                   <p>{entry.meaning}</p>
                 </>}
                 {!('front' in entry) && entry.context && <blockquote>{entry.context}</blockquote>}
-                {'original' in entry && <div className="frequency">
-                  <span>{t('occurrences')} · {frequency(entry)}</span>
-                  {!archived && <>
-                    <button aria-label={t('lessOften') + ' · ' + entry.original} title={t('lessOften')}
-                      disabled={save.isPending || frequency(entry) <= 1}
-                      onClick={() => save.mutate({ ...entry, occurrences: frequency(entry) - 1 })}>−</button>
-                    <button aria-label={t('againMistake') + ' · ' + entry.original} title={t('againMistake')}
-                      disabled={save.isPending || frequency(entry) >= 1_000_000}
-                      onClick={() => save.mutate({ ...entry, occurrences: frequency(entry) + 1 })}>+</button>
-                  </>}
-                </div>}
+                {(entry.occurrences ?? 0) >= 2 && <span className="frequent-label">
+                  {t('frequentMistake')}
+                </span>}
                 {'term' in entry && <WordExamples key={entry.term} path={path + "/" + entry.id + "/examples"} term={entry.term} />}
-                {!archived && !('front' in entry) && <button className="make-card"
+                {!archived && !('front' in entry) && (entry.occurrences ?? 0) < 2 && <button className="make-card"
                   disabled={save.isPending} onClick={() => makeCard('term' in entry
                     ? { front: entry.meaning, back: entry.term, context: entry.context }
-                    : { front: entry.original, back: entry.correction, context: entry.context || entry.explanation })}>
+                    : { id: entry.id, front: entry.original, back: entry.correction, context: entry.context || entry.explanation })}>
                   <Layers size={16} />{t('makeCard')}
                 </button>}
               </div>

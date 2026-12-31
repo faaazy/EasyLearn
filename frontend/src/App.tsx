@@ -169,7 +169,7 @@ export default function App({ signOut }: { signOut?: () => void }) {
         ) : threads.isError ? (
           <Failure error={threads.error} retry={threads.refetch} />
         ) : today ? (
-          <Today activity={activity} key={course.id + kind} course={course} kind={kind} threads={threads.data} />
+          <Today courses={courses.data} activity={activity} key={course.id + kind} course={course} kind={kind} threads={threads.data} />
         ) : active ? (
           <Workspace key={course.id} course={course} active={active} />
         ) : (
