@@ -40,6 +40,9 @@ public sealed class CourseApiTests(PostgresFixture database) : IClassFixture<Pos
         (await client.GetAsync("/health/live")).EnsureSuccessStatusCode();
         (await client.GetAsync("/health/ready")).EnsureSuccessStatusCode();
         var openApi = await Get<JsonElement>(client, "/openapi/v1.json");
+        var count = openApi.GetProperty("components").GetProperty("schemas").GetProperty("EditMistake")
+            .GetProperty("properties").GetProperty("occurrences");
+        Assert.Equal(["integer", "null"], count.GetProperty("type").EnumerateArray().Select(t => t.GetString()).Order());
         var courses = openApi.GetProperty("paths").GetProperty(Courses);
         Assert.True(courses.TryGetProperty("get", out _));
         Assert.True(courses.TryGetProperty("post", out _));
