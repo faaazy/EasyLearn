@@ -46,6 +46,7 @@ var api = app.MapGroup("/api").ProducesProblem(401);
 api.MapCourses();
 api.MapVocabulary();
 api.MapMistakes();
+api.MapCards();
 api.MapActivity();
 api.MapMessages();
 api.MapImports();

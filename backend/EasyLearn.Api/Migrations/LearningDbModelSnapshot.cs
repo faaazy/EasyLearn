@@ -291,6 +291,50 @@ namespace EasyLearn.Api.Migrations
                     b.ToTable("CourseCovers", "learning");
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.Flashcard", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Back")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Context")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Front")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "CourseId", "Id");
+
+                    b.ToTable("Flashcards", "learning");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.ImportEntry", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -642,6 +686,15 @@ namespace EasyLearn.Api.Migrations
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.CourseCover", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Course", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.Flashcard", b =>
                 {
                     b.HasOne("EasyLearn.Api.Data.Course", null)
                         .WithMany()

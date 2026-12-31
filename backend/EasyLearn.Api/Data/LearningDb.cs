@@ -22,6 +22,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<ActivityMark> ActivityMarks => Set<ActivityMark>();
     internal DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
     internal DbSet<LearnerError> LearnerErrors => Set<LearnerError>();
+    internal DbSet<Flashcard> Flashcards => Set<Flashcard>();
 
     internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
         Database.ExecuteSqlAsync($"""
@@ -47,6 +48,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         profiles.Property(p => p.MethodSourcesJson).HasDefaultValue("[]");
 
         ConfigureEntry<VocabularyItem>();
+        ConfigureEntry<Flashcard>();
         ConfigureEntry<LearnerError>();
         var mistakes = model.Entity<LearnerError>();
         mistakes.Property(e => e.Occurrences).HasDefaultValue(1);
