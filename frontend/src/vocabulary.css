@@ -66,3 +66,22 @@ dialog.vocabulary {
   .vocabulary li { flex-wrap: wrap; justify-content: flex-end }
   .vocabulary li > div { flex-basis: 100%; padding-right: 0 }
 }
+.vocabulary .make-card, .practice-start { gap: 6px; color: var(--accent); font-size: .88rem }
+.practice-start { margin-top: 12px; background: var(--tint); width: 100% }
+.practice-top { display: flex; justify-content: space-between; align-items: center; color: var(--muted) }
+.card-practice progress { width: 100%; height: 7px; accent-color: var(--accent); display: block }
+.card-practice h3 { margin: 24px 0; font-size: 1.65rem; white-space: pre-wrap }
+.card-practice p, .card-answer { white-space: pre-wrap }
+.card-answer { border-radius: 14px; padding: 18px; background: var(--tint); margin: 18px 0 }
+.card-answer strong { font-size: 1.2rem }
+.card-practice > .primary { width: 100% }
+@media (max-width: 1000px) {
+  .courseBar .tool span { display: none }
+  .courseBar .tool { padding: 0 }
+}
+@media (max-width: 540px) {
+  .lessonPage { grid-template-columns: minmax(0, 1fr) }
+  .lessonPage .courseBar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .courseBar h1 { grid-column: 2 / -1 }
+  .courseBar .tool { width: 100% }
+}

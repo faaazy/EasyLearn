@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpenText, SpellCheck, NotebookPen, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
+import { ArrowLeft, BookOpenText, Layers, SpellCheck, NotebookPen, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
 import { kinds, type Course, type Conversation } from './api'
 import Chat from './Chat'
 import Vocabulary, { type Clip } from './Vocabulary'
@@ -69,6 +69,11 @@ export default function Workspace({ course, active }: { course: Course; active: 
           <SpellCheck size={19} />
           <span>{t('mistakes')}</span>
         </button>
+        <button className="tool" aria-label={t('cards')} title={t('cards')}
+          aria-haspopup="dialog" onClick={() => setVocabulary({ cards: true })}>
+          <Layers size={19} />
+          <span>{t('cards')}</span>
+        </button>
         <button
           className="tool"
           ref={toggle}
@@ -117,7 +122,9 @@ export default function Workspace({ course, active }: { course: Course; active: 
           <Memory courseId={course.id} />
         </aside>
       </div>
-      {vocabulary && <Vocabulary courseId={course.id} clip={vocabulary} close={() => setVocabulary(null)} />}
+      {vocabulary && <Vocabulary key={course.id + (vocabulary.cards ? '/cards' : '/notes')}
+        courseId={course.id} clip={vocabulary} close={() => setVocabulary(null)}
+        makeCard={seed => setVocabulary({ cards: true, seed })} />}
     </div>
   )
 }
