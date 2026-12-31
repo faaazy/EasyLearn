@@ -33,6 +33,25 @@ public sealed partial class ImportTests(PostgresFixture database) : IClassFixtur
         (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Progress>())!;
 
     [Fact]
+    public async Task VocabularyOnlyUsesCompletedImportsAndDeduplicatesMatchingSentences()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var course = await CourseId(client);
+        var path = $"/api/courses/{course}/vocabulary";
+        var id = Guid.NewGuid();
+        (await client.PostAsJsonAsync(path, new { id, term = "check in", meaning = "зарегистрироваться" }))
+            .EnsureSuccessStatusCode();
+        var examples = $"{path}/{id}/examples";
+        var import = (await Saved(await Start(client, course))).Id;
+        const string example = "May I check in now?";
+        await Saved(await Send(client, import, 0, First with { Text = example }));
+        Assert.Empty((await client.GetFromJsonAsync<string[]>(examples))!);
+        await Saved(await Send(client, import, 1, Last with { Text = "Try again. " + example }));
+        Assert.Equal([example], (await client.GetFromJsonAsync<string[]>(examples))!);
+    }
+
+    [Fact]
     public async Task ConfirmedTaskUsesLastAssistantAndOnlyChangesLessonUntilNextTurn()
     {
         await using var app = database.CreateApp();

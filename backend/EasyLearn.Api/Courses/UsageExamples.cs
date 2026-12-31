@@ -16,7 +16,11 @@ internal static class UsageExamples
         var conversations = db.Conversations.Where(c => c.CourseId == courseId).Select(c => c.Id);
         var messages = db.Messages.Where(m => conversations.Contains(m.ConversationId))
             .OrderByDescending(m => m.CreatedAt).Select(m => m.Text);
-        var imports = db.ImportedMessages.Where(m => m.CourseId == courseId).Select(m => m.Text);
+        var completed = db.ChatImports.Where(i => i.CourseId == courseId && i.NextOffset == i.Total);
+        var imports = db.ImportedMessages.Where(m => m.CourseId == courseId &&
+            db.ImportEntries.Any(row => row.CourseId == courseId && row.ExternalChatId == m.ExternalChatId &&
+                row.ExternalMessageId == m.ExternalMessageId && completed.Any(i => i.Id == row.ImportId)))
+            .OrderByDescending(m => m.CreatedAt).Select(m => m.Text);
         var examples = new List<string>();
         var phrase = new Regex(@"(?<![\p{L}\p{N}])" + Regex.Escape(term) + @"(?![\p{L}\p{N}])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
