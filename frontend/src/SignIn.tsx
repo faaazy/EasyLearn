@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Eye, EyeOff, Moon, Sun } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import './today.css'
@@ -14,6 +14,7 @@ const copy = {
   ru: {
     journal: 'Учебный дневник',
     title: 'С возвращением!',
+    offline: 'Нет подключения к сети. Для входа и загрузки занятий нужен интернет.',
     intro: 'Войдите, чтобы продолжить занятия.',
     email: 'Электронная почта',
     password: 'Пароль',
@@ -30,6 +31,7 @@ const copy = {
   en: {
     journal: 'Study journal',
     title: 'Welcome back!',
+    offline: 'You’re offline. Connect to the internet to sign in and load your lessons.',
     intro: 'Sign in to pick up where you left off.',
     email: 'Email',
     password: 'Password',
@@ -50,6 +52,16 @@ export default function SignIn({ busy, error, onSubmit }: Props) {
   const text = copy[i18n.language === 'en' ? 'en' : 'ru']
   const [visible, setVisible] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const [offline, setOffline] = useState(() => !navigator.onLine)
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
   const disabled = busy || error === 'config'
   return (
     <div className="sign-in">
@@ -108,7 +120,7 @@ export default function SignIn({ busy, error, onSubmit }: Props) {
         >
           <div>
             <h1 id="sign-in-title">{text.title}</h1>
-            <p>{text.intro}</p>
+            <p role="status">{offline ? text.offline : text.intro}</p>
           </div>
           <fieldset disabled={disabled}>
             <label>

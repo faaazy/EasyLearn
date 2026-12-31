@@ -19,3 +19,8 @@ if (secured) {
 } else {
   root.render(<QueryClientProvider client={client()}><App /></QueryClientProvider>)
 }
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // A browser that disallows storage can still run the site online.
+  void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
+}

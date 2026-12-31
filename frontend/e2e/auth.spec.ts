@@ -235,3 +235,22 @@ test('calendar, cover and last conversation survive logout and sync between devi
     await phone.close()
   }
 })
+
+test('offline reload keeps the sign-in shell but never restores a signed-out course', async ({
+  page, context,
+}) => {
+  const owner = await profile(page, true)
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await owner.signIn()
+  await expect(owner.card).toBeVisible()
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await expect(page.getByLabel('Электронная почта')).toBeVisible()
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByText(/Нет подключения к сети/)).toBeVisible()
+  await expect(owner.card).toHaveCount(0)
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByText(/You’re offline/)).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByText('Sign in to pick up where you left off.')).toBeVisible()
+})
