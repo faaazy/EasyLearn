@@ -94,4 +94,59 @@ public sealed class OwnerAuthTests(PostgresFixture database) : IClassFixture<Pos
         Assert.Equivalent(new[] { sample, course }, courses, strict: true);
         await RejectAsync(null);
     }
+
+    private record Branch(Guid Id, string Kind);
+    private record Turn(Guid Id, Guid? ClientMessageId, string Text);
+    private record History(Turn[] Items);
+
+    [Fact]
+    public async Task ProductionRestartPreservesOneTurnAndRejectsAnotherSubjectWithTheDirectLink()
+    {
+        var owner = Guid.NewGuid();
+        using var key = RSA.Create(2048);
+        var message = new { clientMessageId = Guid.NewGuid(), text = "One return ticket, please." };
+        string path;
+
+        // Only Development applies migrations. Create the new lesson through the protected API.
+        await using (var setup = database.CreateApp(owner))
+        using (var seed = setup.CreateClient())
+            (await seed.GetAsync(Courses)).EnsureSuccessStatusCode();
+
+        await using (var server = database.CreateApp(environment: "Production"))
+        await using (var app = server.WithWebHostBuilder(builder => Configure(builder, owner, key)))
+        using (var desktop = app.CreateClient())
+        {
+            desktop.DefaultRequestHeaders.Authorization = new("Bearer", Token(key, owner));
+            using var created = await desktop.PostAsJsonAsync(Courses,
+                new { title = "Train travel", studyLanguage = "en", explanationLanguage = "ru" });
+            var course = (await created.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Course>())!;
+            var branches = await desktop.GetFromJsonAsync<Branch[]>($"{Courses}/{course.Id}/conversations");
+            var lesson = Assert.Single(branches!, branch => branch.Kind == "lesson");
+            path = $"/api/conversations/{lesson.Id}/messages";
+            using var sent = await desktop.PostAsJsonAsync(path, message);
+            sent.EnsureSuccessStatusCode();
+        }
+
+        await using var restarted = database.CreateApp(environment: "Production");
+        await using var instance = restarted.WithWebHostBuilder(builder => Configure(builder, owner, key));
+        using var other = instance.CreateClient();
+        other.DefaultRequestHeaders.Authorization = new("Bearer", Token(key, Guid.NewGuid()));
+        using var deniedRead = await other.GetAsync(path);
+        using var deniedWrite = await other.PostAsJsonAsync(path,
+            new { clientMessageId = Guid.NewGuid(), text = "Unrelated lesson" });
+        Assert.Equal(HttpStatusCode.Unauthorized, deniedRead.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, deniedWrite.StatusCode);
+
+        using var phone = instance.CreateClient();
+        phone.DefaultRequestHeaders.Authorization = new("Bearer", Token(key, owner));
+        var original = (await phone.GetFromJsonAsync<History>(path))!;
+        Assert.Equal(2, original.Items.Length);
+        Assert.Equal(message.text, Assert.Single(original.Items,
+            item => item.ClientMessageId == message.clientMessageId).Text);
+
+        using var retry = await phone.PostAsJsonAsync(path, message);
+        retry.EnsureSuccessStatusCode();
+        var history = (await phone.GetFromJsonAsync<History>(path))!;
+        Assert.Equal(original.Items, history.Items);
+    }
 }
