@@ -1,10 +1,12 @@
+using System.Linq.Expressions;
 using EasyLearn.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace EasyLearn.Api.Courses;
 
 internal sealed class CourseEntries<TItem, TResponse>(
-    string collection, Func<TItem, TResponse> describe, Func<IResult> conflict)
+    string collection, Func<TItem, TResponse> describe, Func<IResult> conflict,
+    Expression<Func<TItem, int>>? priority = null)
     where TItem : CourseEntry
 {
     internal async Task<IResult> List(Guid courseId, LearningDb db, CancellationToken ct)
@@ -12,8 +14,11 @@ internal sealed class CourseEntries<TItem, TResponse>(
         if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
             return TypedResults.NotFound();
 
-        var items = await db.Set<TItem>().AsNoTracking().Where(e => e.CourseId == courseId)
-            .OrderByDescending(e => e.CreatedAt).ThenBy(e => e.Id).ToArrayAsync(ct);
+        var query = db.Set<TItem>().AsNoTracking().Where(e => e.CourseId == courseId);
+        var ordered = priority is null
+            ? query.OrderByDescending(e => e.CreatedAt)
+            : query.OrderByDescending(priority).ThenByDescending(e => e.CreatedAt);
+        var items = await ordered.ThenBy(e => e.Id).ToArrayAsync(ct);
         return TypedResults.Ok(items.Select(describe).ToArray());
     }
 

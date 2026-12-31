@@ -36,10 +36,12 @@ export function WordExamples({ path, term }: { path: string; term: string }) {
   }
 
   return <section className="word-examples">
-    <button type="button" aria-label={t('hearWord') + ' · ' + term} onClick={() => listen(term)}>
-      <Volume2 size={17} />{t('hearWord')}
-    </button>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t('examples')}</button>
+    <div className="example-actions">
+      <button type="button" aria-label={t('hearWord') + ' · ' + term} onClick={() => listen(term)}>
+        <Volume2 size={17} />{t('hearWord')}
+      </button>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t('examples')}</button>
+    </div>
     {unavailable && <p role="status">{t('noVoice')}</p>}
     {open && <>
       <strong>{t('fromCourse')}</strong>

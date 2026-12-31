@@ -48,6 +48,10 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
 
         ConfigureEntry<VocabularyItem>();
         ConfigureEntry<LearnerError>();
+        var mistakes = model.Entity<LearnerError>();
+        mistakes.Property(e => e.Occurrences).HasDefaultValue(1);
+        mistakes.ToTable("LearnerErrors", table => table.HasCheckConstraint("CK_LearnerErrors_Occurrences",
+            $"\"Occurrences\" BETWEEN 1 AND {LearnerError.OccurrenceLimit}"));
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });

@@ -48,9 +48,21 @@ dialog.vocabulary {
 }
 .word-examples { margin: 6px 0 0; font-size: .88rem }
 .word-examples button { gap: 5px; padding: 0 8px; color: var(--accent) }
-.word-examples button:first-child { margin-left: -8px }
+.example-actions button:first-child { padding-left: 0 }
 .word-examples strong { display: block; margin-top: 8px }
 .word-examples a { display: inline-block; color: var(--accent); margin: 12px 0 4px; text-decoration: underline }
 .word-examples a svg { display: inline; vertical-align: middle }
 .word-examples blockquote button { vertical-align: middle; margin: 0 }
 .vocabulary li .mistake-original { color: var(--accent); margin-bottom: 5px }
+.vocabulary .example-actions, .vocabulary .frequency {
+  display: flex; align-items: center; flex-wrap: wrap; padding-right: 0;
+}
+.example-actions button { line-height: 1.3; white-space: nowrap }
+.vocabulary .frequency { gap: 5px; margin-top: 10px; font-size: .88rem; color: var(--muted) }
+.frequency span { margin-right: 5px }
+.frequency button { background: var(--tint); color: var(--accent); font-size: 1.2rem }
+.frequency button:disabled { opacity: .45 }
+@media (max-width: 380px) {
+  .vocabulary li { flex-wrap: wrap; justify-content: flex-end }
+  .vocabulary li > div { flex-basis: 100%; padding-right: 0 }
+}

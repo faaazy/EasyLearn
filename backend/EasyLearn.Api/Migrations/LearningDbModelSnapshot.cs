@@ -408,6 +408,11 @@ namespace EasyLearn.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<int>("Occurrences")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Original")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -422,7 +427,10 @@ namespace EasyLearn.Api.Migrations
 
                     b.HasKey("OwnerId", "CourseId", "Id");
 
-                    b.ToTable("LearnerErrors", "learning");
+                    b.ToTable("LearnerErrors", "learning", t =>
+                        {
+                            t.HasCheckConstraint("CK_LearnerErrors_Occurrences", "\"Occurrences\" BETWEEN 1 AND 1000000");
+                        });
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.LearningProfile", b =>

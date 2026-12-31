@@ -37,3 +37,29 @@ test('a correction can be found, edited and archived from another branch on a ph
   await page.getByRole('button', { name: 'Словарь', exact: true }).click()
   await expect(dialog.getByText('В словаре пока пусто')).toBeVisible()
 })
+
+test('frequent mistakes rise to the top and the count survives reload', async ({ page }) => {
+  const created = await page.request.post('/api/courses', {
+    data: { title: 'Frequent mistakes', studyLanguage: 'en', explanationLanguage: 'ru' },
+  })
+  const { id } = await created.json()
+  for (const [original, correction] of [['I am agree', 'I agree'], ['She work', 'She works']]) {
+    const saved = await page.request.post('/api/courses/' + id + '/mistakes', {
+      data: { id: crypto.randomUUID(), original, correction },
+    })
+    expect(saved.status()).toBe(201)
+  }
+  await page.goto('/#/courses/' + id + '/lesson')
+  const open = page.getByRole('button', { name: 'Ошибки', exact: true })
+  await open.click()
+  const first = page.getByRole('dialog').getByRole('listitem').first()
+  await expect(first).toContainText('She works')
+  await page.getByLabel('Отметить повтор ошибки · I am agree').click()
+  await expect(first).toContainText('I agree')
+  await expect(first).toContainText('Случаев · 2')
+  await page.reload()
+  await open.click()
+  await expect(first).toContainText('Случаев · 2')
+  await first.getByLabel('Уменьшить число случаев · I am agree').click()
+  await expect(first).toContainText('She works')
+})

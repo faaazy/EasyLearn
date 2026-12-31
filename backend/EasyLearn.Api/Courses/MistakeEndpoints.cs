@@ -9,10 +9,11 @@ namespace EasyLearn.Api.Courses;
 internal static class MistakeEndpoints
 {
     private static readonly CourseEntries<LearnerError, MistakeEntry> Entries =
-        new("mistakes", Describe, Conflict);
+        new("mistakes", Describe, Conflict, e => e.Occurrences);
 
     internal sealed record MistakeEntry(Guid Id, string Original, string Correction, string Explanation,
-        string Context, [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived);
+        string Context, [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict), Range(1, OccurrenceLimit)] int Occurrences);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record CreateMistake(Guid Id,
@@ -28,7 +29,8 @@ internal static class MistakeEndpoints
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
         [property: JsonRequired] bool Archived,
         [property: MaxLength(ExplanationLimit)] string? Explanation = null,
-        [property: MaxLength(ContextLimit)] string? Context = null);
+        [property: MaxLength(ContextLimit)] string? Context = null,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict), Range(1, OccurrenceLimit)] int? Occurrences = null);
 
     internal static void MapMistakes(this RouteGroupBuilder api)
     {
@@ -41,7 +43,8 @@ internal static class MistakeEndpoints
     }
 
     private static MistakeEntry Describe(LearnerError item) =>
-        new(item.Id, item.Original, item.Correction, item.Explanation, item.Context, item.Version, item.Archived);
+        new(item.Id, item.Original, item.Correction, item.Explanation, item.Context,
+            item.Version, item.Archived, item.Occurrences);
 
     private static async Task<IResult> Create(Guid courseId, CreateMistake request,
         LearningDb db, CancellationToken ct)
@@ -61,6 +64,9 @@ internal static class MistakeEndpoints
     private static async Task<IResult> Update(Guid courseId, Guid id, EditMistake request,
         LearningDb db, CancellationToken ct)
     {
+        if (request.Occurrences is < 1 or > OccurrenceLimit)
+            return ApiError.Create(400, $"Укажите число повторений от 1 до {OccurrenceLimit}.",
+                $"Enter an occurrence count from 1 to {OccurrenceLimit}.");
         var text = Normalize(request.Original, request.Correction, request.Explanation, request.Context);
         if (text is null) return InvalidText();
         return await Entries.Update(courseId, id, request.Version, request.Archived, item =>
@@ -69,6 +75,7 @@ internal static class MistakeEndpoints
             item.Correction = text.Correction;
             item.Explanation = text.Explanation;
             item.Context = text.Context;
+            if (request.Occurrences is int count) item.Occurrences = count;
         }, db, ct);
     }
 

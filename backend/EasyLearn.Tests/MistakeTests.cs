@@ -7,10 +7,10 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
 {
     private record Course(Guid Id);
     private record Mistake(Guid Id, string Original, string Correction, string Explanation, string Context,
-        long Version, bool Archived);
+        long Version, bool Archived, int Occurrences);
 
     private static Mistake Example() => new(Guid.NewGuid(), "I goed home.", "I went home.",
-        "У глагола go особая форма прошедшего времени.", "What did you do yesterday?", 1, false);
+        "У глагола go особая форма прошедшего времени.", "What did you do yesterday?", 1, false, 1);
 
     private static async Task<string> Mistakes(HttpClient client)
     {
@@ -34,6 +34,54 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
     private static Task<HttpResponseMessage> Put(HttpClient client, string path, Mistake item) =>
         client.PutAsJsonAsync($"{path}/{item.Id}",
             new { item.Original, item.Correction, item.Explanation, item.Context, item.Version, item.Archived });
+
+    private static Task<HttpResponseMessage> SetCount(HttpClient client, string path, Mistake item, object occurrences) =>
+        client.PutAsJsonAsync($"{path}/{item.Id}",
+            new { item.Original, item.Correction, item.Explanation, item.Context, item.Version, item.Archived, occurrences });
+
+    [Fact]
+    public async Task MistakesSortByFrequencyThenCreationTimeAndRetriesPreserveTheCount()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var path = await Mistakes(client);
+        var first = Example();
+        var second = new Mistake(Guid.NewGuid(), "I eated.", "I ate.", "", "", 1, false, 1);
+        var latest = new Mistake(Guid.NewGuid(), "I runned.", "I ran.", "", "", 1, false, 1);
+        foreach (var item in new[] { first, second, latest })
+            Assert.Equal(item, await Read<Mistake>(await Post(client, path, item), HttpStatusCode.Created));
+
+        var frequent = await Read<Mistake>(await SetCount(client, path, first, 3));
+        Assert.Equal(first with { Occurrences = 3, Version = 2 }, frequent);
+        Assert.Equal([frequent, latest, second], await List(client, path));
+        Assert.Equal(HttpStatusCode.Conflict, (await SetCount(client, path, first, 4)).StatusCode);
+        Assert.Equal(frequent, await Read<Mistake>(await Post(client, path, first), HttpStatusCode.Created));
+
+        var tied = await Read<Mistake>(await SetCount(client, path, second, 3));
+        var edited = await Read<Mistake>(await Put(client, path, frequent with { Explanation = "Go → went." }));
+        Assert.Equal(frequent with { Explanation = "Go → went.", Version = 3 }, edited);
+        Assert.Equal([tied, edited, latest], await List(client, path));
+    }
+
+    [Fact]
+    public async Task OnlyEditsAcceptAnIntegerCountFromOneToOneMillion()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var path = await Mistakes(client);
+        var item = Example();
+        var invalid = await client.PostAsJsonAsync(path, new { item.Id, item.Original, item.Correction, occurrences = 2 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(item, await Read<Mistake>(await Post(client, path, item), HttpStatusCode.Created));
+        foreach (var value in new object[] { -1, 0, 1_000_001, 1.5, "2" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await SetCount(client, path, item, value)).StatusCode);
+        Assert.Equal(item, Assert.Single(await List(client, path)));
+
+        var maximum = await Read<Mistake>(await SetCount(client, path, item, 1_000_000));
+        Assert.Equal(item with { Occurrences = 1_000_000, Version = 2 }, maximum);
+        var reset = await Read<Mistake>(await SetCount(client, path, maximum, 1));
+        Assert.Equal(item with { Version = 3 }, reset);
+    }
 
     [Fact]
     public async Task ParallelRetriesCreateOneMistakeAndConflictingRetriesCannotReplaceAnyField()
@@ -66,7 +114,7 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
     {
         var owner = Guid.NewGuid();
         var item = Example();
-        var edited = new Mistake(item.Id, "She goed home.", "She went home.", "Go → went.", "Yesterday", 1, false);
+        var edited = new Mistake(item.Id, "She goed home.", "She went home.", "Go → went.", "Yesterday", 1, false, 1);
         var archived = edited with { Archived = true, Version = 3 };
         await using (var app = database.CreateApp(owner))
         {
@@ -142,7 +190,7 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
         await using var app = database.CreateApp();
         using var client = app.CreateClient();
         var path = await Mistakes(client);
-        var item = new Mistake(Guid.NewGuid(), "london", "London", "", "", 1, false);
+        var item = new Mistake(Guid.NewGuid(), "london", "London", "", "", 1, false, 1);
         var unchanged = item with { Correction = " london " };
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(client, path, unchanged)).StatusCode);
         var added = await client.PostAsJsonAsync(path, new { item.Id, item.Original, item.Correction });
@@ -158,7 +206,7 @@ public sealed class MistakeTests(PostgresFixture database) : IClassFixture<Postg
         using var client = app.CreateClient();
         var path = await Mistakes(client);
         var item = new Mistake(Guid.NewGuid(), new string('a', 500), new string('b', 500),
-            new string('c', 1000), new string('d', 1000), 1, false);
+            new string('c', 1000), new string('d', 1000), 1, false, 1);
         Mistake[] invalid =
         [
             item with { Original = "  " }, item with { Correction = "\t" },

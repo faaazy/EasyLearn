@@ -13,10 +13,14 @@ type Entry = {
   context: string
   version: number
   archived: boolean
-} & ({ term: string; meaning: string } | { original: string; correction: string; explanation: string })
+} & ({ term: string; meaning: string } | { original: string; correction: string; explanation: string; occurrences?: number })
 
 const wordFields = ['term', 'meaning', 'context'] as const
 const mistakeFields = ['original', 'correction', 'explanation', 'context'] as const
+function frequency(entry: Entry) {
+  return 'original' in entry ? entry.occurrences ?? 1 : 0
+}
+
 function values(entry: Entry) {
   return 'term' in entry ? [entry.term, entry.meaning, entry.context]
     : [entry.original, entry.correction, entry.explanation, entry.context]
@@ -62,7 +66,7 @@ export default function Vocabulary({ courseId, clip, close }: {
       await client.cancelQueries({ queryKey: [path] })
       client.setQueryData<Entry[]>([path], old => [entry, ...(old ?? []).filter(e => e.id !== entry.id)])
       void client.invalidateQueries({ queryKey: [path] })
-      setSearch('')
+      if (!('original' in entry && !draft && entry.archived === archived)) setSearch('')
       setArchived(entry.archived)
       setDraft(null)
     },
@@ -83,6 +87,7 @@ export default function Vocabulary({ courseId, clip, close }: {
   const query = search.trim().toLowerCase()
   const matches = list.filter(e => e.archived === archived &&
     values(e).some(value => value.toLowerCase().includes(query)))
+  if (mistakes) matches.sort((a, b) => frequency(b) - frequency(a))
   const conflict = save.error?.message === 'conflict'
   const latest = list.find(e => e.id === save.variables?.id)
   const fields = {
@@ -167,6 +172,17 @@ export default function Vocabulary({ courseId, clip, close }: {
                   <p>{entry.meaning}</p>
                 </>}
                 {entry.context && <blockquote>{entry.context}</blockquote>}
+                {'original' in entry && <div className="frequency">
+                  <span>{t('occurrences')} · {frequency(entry)}</span>
+                  {!archived && <>
+                    <button aria-label={t('lessOften') + ' · ' + entry.original} title={t('lessOften')}
+                      disabled={save.isPending || frequency(entry) <= 1}
+                      onClick={() => save.mutate({ ...entry, occurrences: frequency(entry) - 1 })}>−</button>
+                    <button aria-label={t('againMistake') + ' · ' + entry.original} title={t('againMistake')}
+                      disabled={save.isPending || frequency(entry) >= 1_000_000}
+                      onClick={() => save.mutate({ ...entry, occurrences: frequency(entry) + 1 })}>+</button>
+                  </>}
+                </div>}
                 {'term' in entry && <WordExamples key={entry.term} path={path + "/" + entry.id + "/examples"} term={entry.term} />}
               </div>
               <button aria-label={t('editWord') + ' · ' + values(entry)[0]} title={t('editWord')} disabled={save.isPending}

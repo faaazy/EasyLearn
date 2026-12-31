@@ -137,6 +137,16 @@ test('course examples and local speech work without sending a lookup to a dictio
   await expect(page.getByRole('log').getByText(example, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Словарь', exact: true }).click()
   const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Послушать · check in')).toBeVisible()
+  const centers = await dialog.locator('.example-actions button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const label = document.createRange()
+      label.selectNodeContents(button.lastChild!)
+      const box = label.getBoundingClientRect()
+      return box.y + box.height / 2
+    }))
+  expect(centers).toHaveLength(2)
+  expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1)
   await dialog.getByLabel('Послушать · check in').click()
   await expect(page.locator('body')).toHaveAttribute('data-spoken', 'en-GB check in')
   await dialog.getByText('Примеры', { exact: true }).click()
