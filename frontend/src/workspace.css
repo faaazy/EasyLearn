@@ -37,11 +37,12 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
 .courseBar .tool[aria-expanded=true] { background: var(--tint); border-color: var(--line) }
 .courseBar .notebookIcon { display: none }
 
-.workspace, .workspace.expanded {
+.workspace {
+  --threads-width: clamp(196px, 18%, 248px);
   display: grid;
   gap: 0;
   align-items: stretch;
-  grid-template-columns: minmax(208px, 21%) minmax(0, 1fr);
+  grid-template-columns: var(--threads-width) minmax(0, 1fr);
   overflow: hidden;
   border-radius: 20px;
   border: 1px solid var(--line);
@@ -49,7 +50,7 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   box-shadow: 0 5px 16px rgb(65 49 17 / 5%);
 }
 .workspace.expanded {
-  grid-template-columns: minmax(208px, 21%) minmax(0, 1fr) minmax(244px, 25.5%);
+  grid-template-columns: var(--threads-width) minmax(0, 1fr) clamp(244px, 25.5%, 360px);
 }
 .workspace > * { min-height: 0; min-width: 0; border-radius: 0; border: 0; padding: 0 }
 .workspace .threads {
@@ -215,6 +216,10 @@ main.shell:has(.lessonPage) { padding-bottom: 28px }
   background: var(--soft);
   color: var(--muted);
   border-radius: 10px;
+}
+@media (min-width: 1051px) {
+  .lessonPage { height: max(570px, 100dvh - 140px) }
+  .chat .history article { max-width: min(94%, 72ch) }
 }
 @media (min-width: 960px) and (max-height: 760px) {
   .workspace .memory { padding-block: 14px }

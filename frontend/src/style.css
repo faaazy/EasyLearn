@@ -23,7 +23,7 @@ h1 { font-size:clamp(2rem,4vw,2.7rem); letter-spacing:-.055em }
 h2 { font-size:clamp(1.47rem,3vw,1.9rem) }
 p { color:var(--muted); overflow-wrap:anywhere }
 #root { display:grid; grid-template-columns: minmax(0,1fr); grid-template-rows:auto 1fr; min-height:100dvh }
-.shell,.toolbar { width:min(1200px,92%); margin-inline:auto }
+.shell,.toolbar { width:var(--page-width,min(1200px,92%)); margin-inline:auto }
 main.shell { padding:32px 0 42px }
 .section,.date,.primary,.brand,.sidebar a,.toolbar,.languages,.crumb,.local,.theme,.collapse-menu {
   display:flex; align-items:center; gap:10px
@@ -72,6 +72,8 @@ dialog button[type=button] { padding:.35rem; border-radius:50% }
 .badge svg { width:18px }
 .eyebrow { color:var(--accent) }
 @media(min-width:1051px) {
+  #root:has(.dashboard) { --page-width:min(1500px,94%) }
+  #root:has(.lessonPage) { --page-width:min(2000px,100% - clamp(40px,3.5vw,72px)) }
   #root:has(.app-header:not(.compact)) { grid-template-columns:clamp(196px,16.5vw,245px) minmax(0,1fr) }
   .sidebar { grid-column:1; grid-row:1/3; position:sticky; top:0; height:100dvh; overflow:auto }
   .compact .sidebar { display:none }
