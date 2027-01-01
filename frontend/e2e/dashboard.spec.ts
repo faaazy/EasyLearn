@@ -163,3 +163,25 @@ test('today uses local midnights and keeps checkmarks with the original course',
     expect(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
   }
 })
+
+test('the open lesson uses wide screens and fits a phone after resizing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await page.getByText('Продолжить занятие').click()
+  const chat = page.getByRole('log')
+  await expect(chat).toBeVisible()
+  for (const [width, height, minimum] of [[1440, 900, 560], [1920, 1200, 880]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.locator('.threads')).toBeVisible()
+    await expect(page.locator('.memory')).toBeVisible()
+    expect(await chat.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(minimum)
+    const bottom = await page.locator('.workspace').evaluate(el => el.getBoundingClientRect().bottom)
+    expect(height - bottom).toBeGreaterThanOrEqual(0)
+    expect(height - bottom).toBeLessThanOrEqual(48)
+    await expectNoHorizontalScroll(page)
+  }
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect(page.locator('.memory')).toBeHidden()
+  await expect(chat).toBeVisible()
+  await expectNoHorizontalScroll(page)
+})

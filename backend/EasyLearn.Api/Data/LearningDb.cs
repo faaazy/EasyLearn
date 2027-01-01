@@ -17,6 +17,9 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     public DbSet<ChatImport> ChatImports => Set<ChatImport>();
     public DbSet<ImportedMessage> ImportedMessages => Set<ImportedMessage>();
     public DbSet<ImportEntry> ImportEntries => Set<ImportEntry>();
+    internal DbSet<OwnerActivity> OwnerActivities => Set<OwnerActivity>();
+    internal DbSet<CourseCover> CourseCovers => Set<CourseCover>();
+    internal DbSet<ActivityMark> ActivityMarks => Set<ActivityMark>();
 
     internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
         Database.ExecuteSqlAsync($"""
@@ -48,6 +51,20 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
             .HasForeignKey<ConversationState>(s => new { s.OwnerId, s.ConversationId });
         conversations.HasMany(c => c.Messages).WithOne()
             .HasForeignKey(m => new { m.OwnerId, m.ConversationId });
+
+        var activity = model.Entity<OwnerActivity>();
+        activity.HasKey(a => a.OwnerId);
+        activity.Property(a => a.OwnerId).ValueGeneratedNever();
+        activity.HasOne(a => a.RecentConversation).WithMany()
+            .HasForeignKey(a => new { a.OwnerId, a.RecentConversationId });
+
+        var covers = model.Entity<CourseCover>();
+        covers.HasKey(c => new { c.OwnerId, c.CourseId });
+        covers.HasOne<Course>().WithMany().HasForeignKey(c => new { c.OwnerId, c.CourseId });
+
+        var marks = model.Entity<ActivityMark>();
+        marks.HasKey(m => new { m.OwnerId, m.ConversationId, m.Day });
+        marks.HasOne(m => m.Conversation).WithMany().HasForeignKey(m => new { m.OwnerId, m.ConversationId });
 
         var states = model.Entity<ConversationState>();
         states.HasKey(s => new { s.OwnerId, s.ConversationId });
@@ -96,6 +113,9 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         Scope<ChatImport>();
         Scope<ImportedMessage>();
         Scope<ImportEntry>();
+        Scope<OwnerActivity>();
+        Scope<CourseCover>();
+        Scope<ActivityMark>();
 
         void Scope<T>() where T : OwnedRow
         {

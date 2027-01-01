@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: easylearn-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/EasyLearn.Api/Dockerfile
+    dockerContext: ./backend/EasyLearn.Api
+    autoDeployTrigger: "off"
+    healthCheckPath: /health/ready
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Auth__Issuer
+        sync: false
+      - key: Auth__OwnerId
+        sync: false
+      - key: ConnectionStrings__Default
+        sync: false
+      - key: PGPASSWORD
+        sync: false

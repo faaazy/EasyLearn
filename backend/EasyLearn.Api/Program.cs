@@ -7,15 +7,10 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+builder.Services.AddSingleton<Readiness>();
 builder.Services.AddSingleton<IAiGateway, DemoGateway>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
-builder.Services.AddScoped(provider =>
-{
-    var config = provider.GetRequiredService<IConfiguration>();
-    var development = provider.GetRequiredService<IHostEnvironment>().IsDevelopment();
-    return new CurrentOwner(development && Guid.TryParse(config["DevelopmentOwnerId"], out var id)
-        ? id : Guid.Empty);
-});
+OwnerAccess.Register(builder.Services);
 builder.Services.AddDbContext<LearningDb>((provider, options) =>
 {
     var config = provider.GetRequiredService<IConfiguration>();
@@ -31,14 +26,12 @@ app.UseExceptionHandler(error => error.Run(context =>
 app.UseStatusCodePages(context =>
     ApiError.ForStatus(context.HttpContext.Response.StatusCode).ExecuteAsync(context.HttpContext));
 
+app.UseAuthentication();
+app.Use(OwnerAccess.RequireOwner);
+
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthStatus("live")));
-app.MapGet("/health/ready", async (LearningDb db, CancellationToken ct) =>
-{
-    if (!await db.Database.CanConnectAsync(ct) ||
-        (await db.Database.GetPendingMigrationsAsync(ct)).Any())
-        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-    return Results.Ok(new HealthStatus("ready"));
-}).Produces<HealthStatus>().ProducesProblem(503);
+app.MapGet("/health/ready", (Readiness readiness, CancellationToken ct) => readiness.CheckAsync(ct))
+    .Produces<HealthStatus>().ProducesProblem(503);
 
 if (app.Environment.IsDevelopment())
 {
@@ -50,16 +43,8 @@ if (app.Environment.IsDevelopment())
 }
 
 var api = app.MapGroup("/api").ProducesProblem(401);
-api.AddEndpointFilter((context, next) =>
-{
-    context.HttpContext.Response.Headers.CacheControl = "no-store";
-    var owner = context.HttpContext.RequestServices.GetRequiredService<CurrentOwner>();
-    return owner.Id == Guid.Empty
-        ? ValueTask.FromResult<object?>(Results.Unauthorized())
-        : next(context);
-});
-
 api.MapCourses();
+api.MapActivity();
 api.MapMessages();
 api.MapImports();
 

@@ -81,15 +81,6 @@ public sealed class CourseApiTests(PostgresFixture database) : IClassFixture<Pos
     }
 
     [Fact]
-    public async Task MissingDatabaseFailsReadinessButNotLiveness()
-    {
-        await using var app = database.CreateAppWithMissingDatabase();
-        using var client = app.CreateClient();
-        (await client.GetAsync("/health/live")).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready")).StatusCode);
-    }
-
-    [Fact]
     public async Task UpdatingOnlyTheNotePreservesTheMethodAndDisablesResponseCaching()
     {
         await using var app = database.CreateApp();

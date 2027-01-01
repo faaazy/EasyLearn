@@ -1,4 +1,4 @@
-.dashboard { display:grid; grid-template-columns:minmax(0,1fr) min(39%,450px); gap:21px 24px; grid-template-rows:auto auto 1fr }
+.dashboard { display:grid; grid-template-columns:minmax(0,1fr) min(39%,510px); gap:21px 24px; grid-template-rows:auto auto 1fr }
 .calendar { padding:21px 24px }
 .row-title,.row-title a,.day,.progress-ring,.task,.tick,.tick span,.task a,.import-link,.import-link>span,.hero .eyebrow {
   display:flex; align-items:center

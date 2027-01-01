@@ -33,3 +33,22 @@ jobs:
           npx playwright install --with-deps chromium
           npm run e2e
       - run: docker build -t easylearn-api:ci backend/EasyLearn.Api
+      - name: Check production container with a migrated database
+        working-directory: backend
+        env:
+          ConnectionStrings__Default: Host=127.0.0.1;Port=5433;Database=easylearn_ci;Username=learner;Maximum Pool Size=4
+          PGPASSWORD: local-only
+          Auth__Issuer: https://sample.supabase.co/auth/v1
+          Auth__OwnerId: 11111111-1111-4111-8111-111111111111
+          ASPNETCORE_ENVIRONMENT: Production
+          PORT: "5196"
+        run: |
+          dotnet ef database update --project EasyLearn.Api --configuration Release --no-build
+          cid=$(docker run --detach --network host --env PORT --env Auth__OwnerId --env Auth__Issuer \
+            --env ConnectionStrings__Default --env PGPASSWORD easylearn-api:ci)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          url="http://127.0.0.1:$PORT"
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 --max-time 10 "$url/health/ready"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/api/courses")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/openapi/v1.json")" = 404
+          docker exec "$cid" sh -ec 'test "$(id -u)" != 0 && test ! -f /app/appsettings.Development.json'
