@@ -182,6 +182,25 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         }
     }
 
+    // A restore imports the original timestamps and versions, including immutable card revisions.
+    // Use a clean context per trial and only INSERT. All owner keys come from that context.
+    internal async Task RestoreAsync(IEnumerable<OwnedRow> rows, CancellationToken ct)
+    {
+        if (OwnerId == Guid.Empty || Database.CurrentTransaction == null || ChangeTracker.Entries().Any())
+            throw new InvalidOperationException("Expected an isolated restore transaction.");
+
+        foreach (var batch in rows.Chunk(500))
+        {
+            foreach (var row in batch)
+            {
+                row.OwnerId = OwnerId;
+                Entry(row).State = EntityState.Added;
+            }
+            await base.SaveChangesAsync(ct);
+            ChangeTracker.Clear();
+        }
+    }
+
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;

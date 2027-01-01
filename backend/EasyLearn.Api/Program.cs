@@ -1,4 +1,5 @@
 using EasyLearn.Api;
+using EasyLearn.Api.Backups;
 using EasyLearn.Api.Conversations;
 using EasyLearn.Api.Courses;
 using EasyLearn.Api.Data;
@@ -47,6 +48,7 @@ if (app.Environment.IsDevelopment())
 
 var api = app.MapGroup("/api").ProducesProblem(401);
 api.MapCourses();
+api.MapBackups();
 api.MapVocabulary();
 api.MapMistakes();
 api.MapCards();
