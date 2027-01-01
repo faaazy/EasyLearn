@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Layers, X } from 'lucide-react'
 import { request, type Course } from './api'
 import { Failure } from './shared'
-import CardPractice, { type CardText } from './CardPractice'
+import { reviewTime, reviewTiming, useReviewClock } from './reviews'
+import CardPractice, { type PracticeCard } from './CardPractice'
 
-type StudyCard = CardText & { id: string; courseId: string; occurrences: number }
+type StudyCard = PracticeCard & { occurrences: number }
 
 export default function AllCards({ courses }: { courses: Course[] }) {
   const { t } = useTranslation()
@@ -20,7 +21,8 @@ export default function AllCards({ courses }: { courses: Course[] }) {
 }
 
 function Deck({ courses, close }: { courses: Course[]; close: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [today, setToday] = useState(true)
   const dialog = useRef<HTMLDialogElement>(null)
   const [session, setSession] = useState<StudyCard[] | null>(null)
   const query = useQuery({
@@ -35,6 +37,12 @@ function Deck({ courses, close }: { courses: Course[]; close: () => void }) {
   }, [])
   const names = new Map(courses.map(c => [c.id, c.title]))
   const cards = query.data ?? []
+  const now = useReviewClock(cards)
+  const due = cards.filter(c => !c.dueAt || Date.parse(c.dueAt) <= now.getTime())
+  const later = cards.filter(c => reviewTiming(c.dueAt, now) === 'laterToday')
+    .sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!))
+  const visible = today ? [...due, ...later] : cards
+  const queue = today ? due : cards
   return <dialog className="vocabulary" ref={dialog} onCancel={close} aria-labelledby="deck-title">
     <header>
       <Layers size={22} />
@@ -46,14 +54,23 @@ function Deck({ courses, close }: { courses: Course[]; close: () => void }) {
       : query.isError ? <Failure error={query.error} retry={query.refetch} />
       : !cards.length ? <p>{t('automaticHint')}</p>
       : <>
-        <p>{t('frequentFirst')}</p>
-        <button className="primary practice-start" onClick={() => setSession(cards)}>
-          {t('practiceCards')} · {cards.length}
-        </button>
-        <ul>{cards.map(card => <li key={card.courseId + '/' + card.id}>
+        <div className="word-tools review-tabs">
+          <button aria-pressed={today} onClick={() => setToday(true)}>{t('dueToday')} · {due.length + later.length}</button>
+          <button aria-pressed={!today} onClick={() => setToday(false)}>{t('allDeck')} · {cards.length}</button>
+        </div>
+        {queue.length ? <p>{t('frequentFirst')}</p> : <p role="status">{t('caughtUp')}</p>}
+        {!!queue.length &&
+        <button className="primary practice-start" onClick={() => setSession(queue)}>
+          {t('practiceCards')} · {queue.length}
+        </button>}
+        <ul>{visible.map(card => <li key={card.courseId + '/' + card.id}>
           <div>
             <p className="deck-course">{names.get(card.courseId)}</p>
             <h3>{card.front}</h3>
+            <p className="deck-course">
+              {t(reviewTiming(card.dueAt, now))}
+              {card.dueAt && <time dateTime={card.dueAt}> · {reviewTime(card.dueAt, i18n.language)}</time>}
+            </p>
             {card.occurrences >= 2 && <span className="frequent-label">{t('frequentMistake')}</span>}
           </div>
         </li>)}</ul>

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 async function course(page: Page) {
   const response = await page.request.post('/api/courses', {
-    data: { title: 'Card practice', studyLanguage: 'en', explanationLanguage: 'ru' },
+    data: { title: 'Card practice ' + randomUUID().slice(0, 8), studyLanguage: 'en', explanationLanguage: 'ru' },
   })
   const { id } = await response.json()
   await page.goto('/#/courses/' + id + '/lesson')
@@ -70,4 +70,75 @@ test('card drafts from words and mistakes remain independent of the source', asy
   await dialog.getByText('Дальше').click()
   await expect(dialog.getByLabel('Ваш ответ')).toHaveValue('')
   await expect(dialog.getByText('Сверить ответ')).toBeDisabled()
+})
+
+test('a lost rating receipt can be retried once and the date survives a card edit', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const path = await course(page)
+  const id = randomUUID()
+  const front = 'забронировать ' + id.slice(0, 6)
+  const created = await page.request.post(path + '/cards', { data: { id, front, back: 'to book' } })
+  expect(created.status()).toBe(201)
+  const events: string[] = []
+  await page.route('**/cards/' + id + '/reviews', async route => {
+    const body = route.request().postDataJSON()
+    events.push(body.eventId)
+    expect(body).toMatchObject({ reviewVersion: 0, rating: 4, cardVersion: 1 })
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    return events.length === 1 ? route.abort() : route.fulfill({ response })
+  })
+  const open = page.getByRole('button', { name: 'Карточки', exact: true })
+  const dialog = page.getByRole('dialog')
+  await open.click()
+  await dialog.getByText('Тренировка · 1').click()
+  const easy = dialog.getByRole('button', { name: 'Легко' })
+  await expect(easy).toHaveCount(0)
+  await dialog.getByText('Не помню').click()
+  await expect(dialog.getByRole('group').getByRole('button')).toHaveCount(4)
+  await easy.click()
+  await dialog.getByRole('button', { name: 'Повторить' }).click()
+  const receipt = dialog.locator('time')
+  await expect(receipt).toBeVisible()
+  expect(events).toEqual([expect.any(String), events[0]])
+  const when = await receipt.getAttribute('datetime')
+  await dialog.getByText('К списку').click()
+  await dialog.getByLabel('Изменить · ' + front).click()
+  await dialog.getByRole('textbox', { name: 'Ответ', exact: true }).fill('to reserve')
+  await dialog.getByText('Сохранить').click()
+  await expect(dialog.getByText(/Следующий повтор/)).toBeVisible()
+  const [stored] = await (await page.request.get(path + '/cards')).json()
+  expect(stored).toMatchObject({ dueAt: when, reviewVersion: 1, version: 2, back: 'to reserve' })
+  await dialog.getByLabel('Закрыть').click()
+  await page.goto('/#/')
+  await page.getByRole('button', { name: 'Все карточки' }).click()
+  await expect(dialog.getByRole('button', { name: /^На сегодня/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByText(front)).toHaveCount(0)
+  await dialog.getByRole('button', { name: /^Все ·/ }).click()
+  await expect(dialog.getByText(front)).toBeVisible()
+})
+
+test.describe('local review day', () => {
+  test.use({ timezoneId: 'America/New_York' })
+  test('queue separates upcoming cards at local midnight and unlocks at the due instant', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-03-08T03:59:00Z') })
+    await page.route('**/api/cards', route => route.fulfill({ json: [
+      { front: 'tonight', dueAt: '2026-03-08T04:30:00Z' },
+      { front: 'tomorrow', dueAt: '2026-03-08T05:00:00Z' },
+      { front: 'after DST', dueAt: '2026-03-09T04:00:00Z' },
+    ].map(card => ({ ...card, id: randomUUID(), courseId: 'course', back: 'answer', occurrences: 0 })) }))
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Все карточки' })).toBeVisible()
+    await page.getByRole('button', { name: 'Все карточки' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('tonight')).toBeVisible()
+    await page.clock.pauseAt(new Date('2026-03-08T04:00:00Z'))
+    await expect(dialog.getByText('tomorrow')).toHaveCount(0)
+    await expect(dialog.getByText(/Тренировка/)).toHaveCount(0)
+    await page.clock.fastForward(30 * 60 * 1000)
+    await expect(dialog.getByText('Тренировка · 1')).toBeVisible()
+    await page.clock.fastForward(30 * 60 * 1000)
+    await expect(dialog.getByText('Тренировка · 2')).toBeVisible()
+    await expect(dialog.getByText('after DST')).toHaveCount(0)
+  })
 })

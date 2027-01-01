@@ -63,3 +63,26 @@ dialog.vocabulary:has(.card-practice) {
 .card-practice progress::-webkit-progress-bar { background: var(--line) }
 .card-practice progress::-webkit-progress-value { background: var(--accent) }
 .card-practice progress::-moz-progress-bar { background: var(--accent) }
+.review-tabs { margin: 0 0 12px }
+.grade-options { border: 0; min-width: 0; padding: 0; margin-top: 16px }
+.grade-options legend { color: var(--muted); font-size: .9rem; margin-bottom: 10px }
+.grade-options div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px }
+.grade-options button { background: var(--soft); color: var(--ink); font-size: .91rem }
+.grade-options button:first-child { color: var(--accent); background: var(--tint) }
+.grade-options button:nth-child(3) { background: var(--green); color: var(--paper) }
+.grade-options button:last-child { background: color-mix(in srgb, var(--green) 14%, var(--paper)) }
+.vocabulary .grade-options button:hover { box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink) }
+.grade-receipt { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--green); margin: 16px 0 }
+.vocabulary .skip-grade { width: 100%; color: var(--muted); gap: 4px; font-size: .88rem; margin-top: 8px }
+@media (max-width: 420px) {
+  .grade-options div { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 520px) {
+  dialog.vocabulary:has(.card-practice) { top: 4dvh; max-height: 92dvh }
+  .vocabulary:has(.card-practice) header { margin-bottom: 6px; padding-block: 8px }
+  .vocabulary:has(.card-practice) h2 { font-size: 1.28rem }
+  .card-practice .study-stack { margin-block: 12px 16px }
+  .card-practice .question-card { min-height: 110px; padding-block: 15px }
+  .card-practice .answer-card { padding-block: 34px 14px }
+  .card-practice .question-card h3, .card-practice .answer-card strong { margin-top: 10px }
+}

@@ -5,13 +5,16 @@ import { Archive, ArchiveRestore, BookOpenText, Layers, Pencil, Plus, Search, Sp
 import { request } from './api'
 import { Failure } from './shared'
 import { WordExamples } from './WordExamples'
-import CardPractice, { type CardText } from './CardPractice'
+import { reviewTime } from './reviews'
+import CardPractice, { type CardText, type PracticeCard } from './CardPractice'
 import './vocabulary.css'
 
 export type Clip = { cards?: boolean; seed?: CardText & { id?: string }; mistakes?: boolean; term?: string; context?: string }
 type Entry = {
   id: string
   context: string
+  reviewVersion?: number
+  dueAt?: string | null
   occurrences?: number
   courseId?: string
   version: number
@@ -47,11 +50,11 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   close: () => void
   makeCard: (seed: NonNullable<Clip["seed"]>) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const client = useQueryClient()
   const { mistakes, cards } = clip
-  const [practice, setPractice] = useState<CardText[] | null>(null)
+  const [practice, setPractice] = useState<PracticeCard[] | null>(null)
   const title = cards ? 'cards' : mistakes ? 'mistakes' : 'vocabulary'
   const createLabel = cards ? 'newCard' : mistakes ? 'newMistake' : 'newWord'
   const searchLabel = cards ? 'cardSearch' : mistakes ? 'mistakeSearch' : 'wordSearch'
@@ -71,7 +74,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
     if (sourceCard) setDraft(current => current?.version === 0 && current.id === sourceCard.id ? sourceCard : current)
   }, [sourceCard])
   const save = useMutation({
-    mutationFn: ({ id, version, archived, occurrences, courseId, ...text }: Entry) => version
+    mutationFn: ({ id, version, archived, occurrences, courseId, dueAt, reviewVersion, ...text }: Entry) => version
       ? request<Entry>(path + '/' + id, 'PUT', { version, archived, ...text })
       : request<Entry>(path, 'POST', { id, ...text }),
     async onSuccess(entry) {
@@ -157,7 +160,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
             </button>
           </div>
           {cards && !archived && matches.length > 0 && <button className="practice-start"
-            disabled={save.isPending} onClick={() => setPractice(matches.filter(e => 'front' in e))}>
+            disabled={save.isPending} onClick={() => setPractice(matches.filter(e => 'front' in e).map(e => ({ ...e, courseId, reviewVersion: e.reviewVersion ?? 0, dueAt: e.dueAt ?? null })))}>
             <Layers size={17} />{t('practiceCards')} · {matches.length}
           </button>}
           {mistakes && !archived && <p className="auto-hint">{t('autoCounting')}</p>}
@@ -193,6 +196,9 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
                   <p>{entry.meaning}</p>
                 </>}
                 {!('front' in entry) && entry.context && <blockquote>{entry.context}</blockquote>}
+                {'front' in entry && entry.dueAt && <p className="deck-course">
+                  {t('nextReview')} · {reviewTime(entry.dueAt, i18n.language)}
+                </p>}
                 {(entry.occurrences ?? 0) >= 2 && <span className="frequent-label">
                   {t('frequentMistake')}
                 </span>}

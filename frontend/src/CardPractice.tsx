@@ -1,22 +1,47 @@
 import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { request } from './api'
+import { reviewTime, type ReviewCard } from './reviews'
 import { useTranslation } from 'react-i18next'
 import { Check, Feather } from 'lucide-react'
 import './practice.css'
 
 export type CardText = { front: string; back: string; context: string }
-type PracticeCard = CardText & { courseId?: string; occurrences?: number }
+export type PracticeCard = CardText & ReviewCard & { occurrences?: number }
+
+type Grade = { eventId: string; rating: number; cardVersion: number; reviewVersion: number }
+type Receipt = { dueAt: string; reviewVersion: number; algorithm: string }
+const labels = ['gradeAgain', 'gradeHard', 'gradeGood', 'gradeEasy'] as const
 
 export default function CardPractice({ cards, leave, courses }: {
   cards: PracticeCard[]
   leave: () => void
   courses?: Map<string, string>
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const client = useQueryClient()
+  const [session, setSession] = useState(cards)
   const [index, setIndex] = useState(0)
   const [attempt, setAttempt] = useState('')
   const [revealed, setRevealed] = useState(false)
-  const card = cards[index]
+  const card = session[index]
+  const grade = useMutation({
+    mutationFn: (event: Grade) =>
+      request<Receipt>(`courses/${card.courseId}/cards/${card.id}/reviews`, 'POST', event),
+    onSuccess({ dueAt, reviewVersion }) {
+      setSession(current => current.map((item, i) => i === index ? { ...item, dueAt, reviewVersion } : item))
+      for (const path of ['cards', 'courses/' + card.courseId + '/cards']) {
+        client.setQueryData<PracticeCard[]>([path], old => old?.map(item =>
+          item.id === card.id && item.courseId === card.courseId ? { ...item, dueAt, reviewVersion } : item))
+      }
+    },
+    onSettled() {
+      void client.invalidateQueries({ queryKey: ['cards'] })
+      void client.invalidateQueries({ queryKey: ['courses/' + card.courseId + '/cards'] })
+    },
+  })
   function next() {
+    grade.reset()
     setIndex(index + 1)
     setAttempt('')
     setRevealed(false)
@@ -24,7 +49,7 @@ export default function CardPractice({ cards, leave, courses }: {
 
   return <section className="card-practice">
     <div className="practice-top">
-      <button className="under" onClick={leave}>{t('toCards')}</button>
+      <button className="under" disabled={grade.isPending} onClick={leave}>{t('toCards')}</button>
       {card?.courseId && <span className="practice-course">{courses?.get(card.courseId)}</span>}
       <span>{Math.min(index + 1, cards.length)} / {cards.length}</span>
     </div>
@@ -45,9 +70,29 @@ export default function CardPractice({ cards, leave, courses }: {
       </div>
       {revealed ? <>
         {attempt.trim() && <p className="practice-attempt">{t('yourAnswer')}<br />{attempt}</p>}
-        <button className="primary" onClick={next}>
-          {t(index + 1 === cards.length ? 'finishCards' : 'nextCard')}
-        </button>
+        {grade.isSuccess ? <p role="status" className="grade-receipt">
+          <Check size={18} />{t('nextReview')} · <time dateTime={grade.data.dueAt}>
+            {reviewTime(grade.data.dueAt, i18n.language)}
+          </time>
+        </p> : grade.isError ? <div role="alert">
+          {grade.error.message === 'unavailable' ? <>
+            <p>{t('reviewRetry')}</p>
+            <button className="under" onClick={() => grade.mutate(grade.variables)}>{t('retry')}</button>
+          </> : <p>{t('reviewChanged')}</p>}
+        </div> : <fieldset className="grade-options" disabled={grade.isPending}>
+          <legend>{t(grade.isPending ? 'reviewSaving' : 'gradePrompt')}</legend>
+          <div>{labels.map((label, i) =>
+            <button key={label} onClick={() => grade.mutate({
+              eventId: crypto.randomUUID(), rating: i + 1,
+              cardVersion: card.version, reviewVersion: card.reviewVersion,
+            })}>{t(label)}</button>
+          )}</div>
+        </fieldset>}
+        {!grade.isError && <button className={grade.isSuccess ? 'primary' : 'skip-grade'}
+          disabled={grade.isPending} onClick={next}>
+          <span>{t(index + 1 === cards.length ? 'finishCards' : 'nextCard')}</span>
+          {!grade.isSuccess && <small> · {t('noRating')}</small>}
+        </button>}
       </> : <>
         <label>{t('yourAnswer')}
           <textarea value={attempt} maxLength={1000} rows={2}
