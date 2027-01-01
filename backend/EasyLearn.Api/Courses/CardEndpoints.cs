@@ -11,7 +11,9 @@ internal static class CardEndpoints
 {
     internal sealed record CardEntry(Guid Id, string Front, string Back, string Context,
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived, Guid CourseId,
-        [property: JsonNumberHandling(JsonNumberHandling.Strict)] int Occurrences);
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] int Occurrences,
+        DateTimeOffset? DueAt = null,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] long ReviewVersion = 0);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record CreateCard(Guid Id,
@@ -73,10 +75,28 @@ internal static class CardEndpoints
             deck.Add((card, source.CreatedAt));
         }
 
+        var reviews = await Schedules(db, courseId)
+            .ToDictionaryAsync(s => (s.CourseId, s.CardId), ct);
         return TypedResults.Ok(deck.OrderByDescending(row => row.Card.Occurrences)
             .ThenByDescending(row => row.CreatedAt).ThenBy(row => row.Card.CourseId).ThenBy(row => row.Card.Id)
-            .Select(row => row.Card).ToArray());
+            .Select(row => WithSchedule(row.Card, reviews.GetValueOrDefault((row.Card.CourseId, row.Card.Id))))
+            .ToArray());
     }
+
+    private sealed record Schedule
+    {
+        public Guid CourseId { get; init; }
+        public Guid CardId { get; init; }
+        public DateTimeOffset DueAt { get; init; }
+        public long Version { get; init; }
+    }
+
+    private static IQueryable<Schedule> Schedules(LearningDb db, Guid? courseId) =>
+        db.ReviewStates.Where(s => courseId == null || s.CourseId == courseId)
+            .Select(s => new Schedule { CourseId = s.CourseId, CardId = s.CardId, DueAt = s.DueAt, Version = s.Version });
+
+    private static CardEntry WithSchedule(CardEntry card, Schedule? schedule) =>
+        schedule is null ? card : card with { DueAt = schedule.DueAt, ReviewVersion = schedule.Version };
 
     private static CardEntry Describe(Flashcard item, int occurrences) =>
         new(item.Id, item.Front, item.Back, item.Context, item.Version, item.Archived, item.CourseId, occurrences);
@@ -98,15 +118,7 @@ internal static class CardEndpoints
 
         // Both POST and the first edit of an automatic card can insert into the same slot.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var key = $"cards:{db.OwnerId}:{courseId}:{id}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
-        var card = await db.Flashcards.SingleOrDefaultAsync(c => c.CourseId == courseId && c.Id == id, ct);
-        var source = await db.LearnerErrors.FromSql($"""
-            SELECT * FROM learning."LearnerErrors"
-            WHERE "OwnerId" = {db.OwnerId} AND "CourseId" = {courseId} AND "Id" = {id} AND NOT "Archived"
-            FOR UPDATE
-            """).AsNoTracking().SingleOrDefaultAsync(ct);
-        var frequency = source == null ? 0 : (await MistakeFrequency.Count(db, [source], ct))[source];
+        var (card, source, frequency) = await CardSlot.Lock(db, courseId, id, ct);
 
         if (card == null)
         {
@@ -136,8 +148,9 @@ internal static class CardEndpoints
         }
 
         await db.SaveChangesAsync(ct);
+        var schedule = await Schedules(db, courseId).SingleOrDefaultAsync(s => s.CardId == id, ct);
         await transaction.CommitAsync(ct);
-        return TypedResults.Json(Describe(card, frequency),
+        return TypedResults.Json(WithSchedule(Describe(card, frequency), schedule),
             statusCode: version == null ? StatusCodes.Status201Created : StatusCodes.Status200OK);
     }
 

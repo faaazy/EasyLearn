@@ -588,6 +588,99 @@ namespace EasyLearn.Api.Migrations
                     b.ToTable("OwnerActivities", "learning");
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.ReviewLog", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Algorithm")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CardVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ReviewVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "EventId");
+
+                    b.HasIndex("OwnerId", "CourseId", "CardId", "ReviewVersion")
+                        .IsUnique();
+
+                    b.ToTable("ReviewLogs", "learning", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReviewLogs_Rating", "\"Rating\" BETWEEN 1 AND 4");
+                        });
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.ReviewState", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Algorithm")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "CourseId", "CardId");
+
+                    b.HasIndex("OwnerId", "DueAt");
+
+                    b.ToTable("ReviewStates", "learning");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.VocabularyItem", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -762,6 +855,24 @@ namespace EasyLearn.Api.Migrations
                         .HasForeignKey("OwnerId", "RecentConversationId");
 
                     b.Navigation("RecentConversation");
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.ReviewLog", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.ReviewState", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "CourseId", "CardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.ReviewState", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Course", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.VocabularyItem", b =>

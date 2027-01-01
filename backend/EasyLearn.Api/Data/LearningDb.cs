@@ -23,6 +23,8 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
     internal DbSet<LearnerError> LearnerErrors => Set<LearnerError>();
     internal DbSet<Flashcard> Flashcards => Set<Flashcard>();
+    internal DbSet<ReviewState> ReviewStates => Set<ReviewState>();
+    internal DbSet<ReviewLog> ReviewLogs => Set<ReviewLog>();
 
     internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
         Database.ExecuteSqlAsync($"""
@@ -54,6 +56,19 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         mistakes.Property(e => e.Occurrences).HasDefaultValue(1);
         mistakes.ToTable("LearnerErrors", table => table.HasCheckConstraint("CK_LearnerErrors_Occurrences",
             $"\"Occurrences\" BETWEEN 1 AND {LearnerError.OccurrenceLimit}"));
+
+        // A derived card has a stable course/card key but no row in Flashcards until edited.
+        var reviews = model.Entity<ReviewState>();
+        reviews.HasKey(s => new { s.OwnerId, s.CourseId, s.CardId });
+        reviews.HasOne<Course>().WithMany().HasForeignKey(s => new { s.OwnerId, s.CourseId });
+        reviews.Property(s => s.StateJson).HasColumnType("jsonb");
+        reviews.HasIndex(s => new { s.OwnerId, s.DueAt });
+        var log = model.Entity<ReviewLog>();
+        log.HasKey(l => new { l.OwnerId, l.EventId });
+        log.HasOne<ReviewState>().WithMany().HasForeignKey(l => new { l.OwnerId, l.CourseId, l.CardId });
+        log.HasIndex(l => new { l.OwnerId, l.CourseId, l.CardId, l.ReviewVersion }).IsUnique();
+        log.ToTable("ReviewLogs", table => table.HasCheckConstraint("CK_ReviewLogs_Rating",
+            "\"Rating\" BETWEEN 1 AND 4"));
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });
@@ -116,6 +131,8 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
             .HasForeignKey(e => new { e.OwnerId, e.CourseId, e.ExternalChatId, e.ExternalMessageId });
 
         Scope<Course>();
+        Scope<ReviewState>();
+        Scope<ReviewLog>();
         Scope<LearningProfile>();
         Scope<Conversation>();
         Scope<ConversationState>();
