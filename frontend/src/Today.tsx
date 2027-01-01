@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { kinds, type Course, type Conversation, type Kind } from './api'
+import AllCards from './AllCards'
 import './today.css'
 
 export function Book({ course, kind }: { course: Course; kind: Kind }) {
@@ -94,11 +95,13 @@ function useProgress(courseId: string, activity: Activity) {
 }
 
 export default function Today({
+  courses,
   course,
   kind,
   activity,
   threads,
 }: {
+  courses: Course[]
   course: Course
   kind: Kind
   activity: Activity
@@ -114,12 +117,13 @@ export default function Today({
   const path = (k: Kind) => '#/courses/' + course.id + '/' + k
   return (
     <>
-      <div className="section">
+      <div className="section today-heading">
         <h1>{t('today')}</h1>
         <span className="date">
           <CalendarDays size={18} />
           <span>{format(day, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         </span>
+        <AllCards courses={courses} />
       </div>
       <div className="dashboard">
         <section className="panel calendar" aria-label={t('week')}>

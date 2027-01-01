@@ -1,0 +1,90 @@
+.courseBar .tool + .tool { margin-left: 0 }
+.history .clip-word {
+  display: grid; place-items: center; color: inherit; margin: -5px 0; width: 30px; height: 30px;
+  border-radius: 8px; opacity: .85;
+}
+.history .clip-word:hover { background: color-mix(in srgb,currentColor,transparent 90%); opacity: 1 }
+dialog.vocabulary {
+  width: min(94%, 640px); max-height: 88dvh; padding: 0 26px 24px;
+  overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.vocabulary header,.word-tools,.vocabulary footer,.vocabulary li { display: flex; gap: 10px; align-items: center }
+.vocabulary header {
+  position: sticky; top: 0; z-index: 1; background: var(--paper); padding: 19px 0 16px;
+  border-bottom: 1px solid var(--line); margin-bottom: 18px; color: var(--accent);
+}
+.vocabulary h2 { color: var(--ink); font-size: 1.65rem }
+.vocabulary header button,.word-tools .primary { margin-left: auto }
+.vocabulary button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 40px; border-radius: 10px }
+.vocabulary button:not(.primary):hover,.word-tools [aria-pressed=true] { background: var(--tint) }
+.word-tools { gap: 5px; flex-wrap: wrap }
+.word-tools button { padding: 8px 12px; font-size: .9rem; gap: 6px }
+.word-tools [aria-pressed=false] { color: var(--muted) }
+.word-search { position: relative; margin: 16px 0 2px }
+.word-search svg { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: var(--muted) }
+.word-search input { margin: 0; padding-left: 40px }
+.vocabulary li { padding: 18px 0; align-items: start; gap: 3px }
+.vocabulary li + li { border-top: 1px solid var(--line) }
+.vocabulary li div { flex: 1; min-width: 0; padding-right: 8px }
+.vocabulary li h3 { font-size: 1.4rem; margin-bottom: 5px; white-space: pre-wrap }
+.vocabulary li p { color: var(--ink); white-space: pre-wrap }
+.vocabulary blockquote {
+  margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--tint); white-space: pre-wrap;
+  color: var(--muted); font-size: .94rem;
+}
+.word-empty { text-align: center; padding: 32px 0 18px }
+.word-empty p { margin: 10px auto 0; max-width: 38ch }
+.vocabulary form { display: grid; gap: 14px }
+.vocabulary form p { font-size: .9rem }
+.vocabulary textarea { display: block }
+.vocabulary footer { justify-content: flex-end; gap: 18px; margin-top: 20px }
+.vocabulary [role=alert] { margin-top: 12px; color: var(--accent) }
+@media (max-width: 520px) {
+  dialog.vocabulary { padding: 0 16px 16px; max-height: 93dvh }
+  .vocabulary header { padding: 12px 0 }
+  .word-tools .primary { width: 100%; margin-top: 5px }
+  .word-tools [aria-pressed] { flex: 1 }
+  .vocabulary input { font-size: 1rem }
+}
+.word-examples { margin: 6px 0 0; font-size: .88rem }
+.word-examples button { gap: 5px; padding: 0 8px; color: var(--accent) }
+.example-actions button:first-child { padding-left: 0 }
+.word-examples strong { display: block; margin-top: 8px }
+.word-examples a { display: inline-block; color: var(--accent); margin: 12px 0 4px; text-decoration: underline }
+.word-examples a svg { display: inline; vertical-align: middle }
+.word-examples blockquote button { vertical-align: middle; margin: 0 }
+.vocabulary li .mistake-original { color: var(--accent); margin-bottom: 5px }
+.vocabulary .example-actions {
+  display: flex; align-items: center; flex-wrap: wrap; padding-right: 0;
+}
+.example-actions button { line-height: 1.3; white-space: nowrap }
+@media (max-width: 380px) {
+  .vocabulary li { flex-wrap: wrap; justify-content: flex-end }
+  .vocabulary li > div { flex-basis: 100%; padding-right: 0 }
+}
+.vocabulary .make-card, .practice-start { gap: 6px; color: var(--accent); font-size: .88rem }
+.practice-start { margin-top: 12px; background: var(--tint); width: 100% }
+.practice-top { display: flex; justify-content: space-between; align-items: center; color: var(--muted) }
+.card-practice progress { width: 100%; height: 7px; accent-color: var(--accent); display: block }
+.card-practice h3 { margin: 24px 0; font-size: 1.65rem; white-space: pre-wrap }
+.card-practice > .primary { width: 100% }
+@media (max-width: 1000px) {
+  .courseBar .tool span { display: none }
+  .courseBar .tool { padding: 0 }
+}
+@media (max-width: 540px) {
+  .lessonPage { grid-template-columns: minmax(0, 1fr) }
+  .lessonPage .courseBar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .courseBar h1 { grid-column: 2 / -1 }
+  .courseBar .tool { width: 100% }
+}
+.card-history > button { gap: 6px }
+.card-history article { padding: 18px 0 }
+.card-history article + article { border-top: 1px solid var(--line) }
+.card-history .current-text { margin: 8px 0 16px; padding: 16px; border-radius: 14px; background: var(--soft) }
+.card-history strong { font-size: .88rem; color: var(--accent) }
+.card-history time, .card-history small, .card-history > p { display: block; font-size: .88rem; color: var(--muted) }
+.card-history article h3 { margin: 8px 0 4px; font-size: 1.35rem }
+.card-history article :is(h3, p) { white-space: pre-wrap }
+.card-history article :is(button, small) { margin-top: 10px }
+.card-history article button { padding: 0 12px; background: var(--tint) }

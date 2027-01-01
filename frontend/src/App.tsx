@@ -3,6 +3,7 @@ import { useActivity, type Activity } from './activity'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
+import CourseBackup from './CourseBackup'
 import Today, { Book } from './Today'
 import { Header } from './Header'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +28,7 @@ function Courses({ courses, coverFor }: { courses: Course[]; coverFor: Activity[
     <>
       <div className="section">
         <h1>{t('courses')}</h1>
+        <CourseBackup courses={courses} />
         <button className="primary" onClick={() => dialog.current?.showModal()}>
           <Plus size={19} />
           {t('new')}
@@ -169,7 +171,7 @@ export default function App({ signOut }: { signOut?: () => void }) {
         ) : threads.isError ? (
           <Failure error={threads.error} retry={threads.refetch} />
         ) : today ? (
-          <Today activity={activity} key={course.id + kind} course={course} kind={kind} threads={threads.data} />
+          <Today courses={courses.data} activity={activity} key={course.id + kind} course={course} kind={kind} threads={threads.data} />
         ) : active ? (
           <Workspace key={course.id} course={course} active={active} />
         ) : (

@@ -1,13 +1,17 @@
 using EasyLearn.Api;
+using EasyLearn.Api.Backups;
 using EasyLearn.Api.Conversations;
 using EasyLearn.Api.Courses;
 using EasyLearn.Api.Data;
 using EasyLearn.Api.Imports;
+using EasyLearn.Api.Reviews;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<Readiness>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IReviewScheduler, ReviewScheduler>();
 builder.Services.AddSingleton<IAiGateway, DemoGateway>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 OwnerAccess.Register(builder.Services);
@@ -44,6 +48,11 @@ if (app.Environment.IsDevelopment())
 
 var api = app.MapGroup("/api").ProducesProblem(401);
 api.MapCourses();
+api.MapBackups();
+api.MapVocabulary();
+api.MapMistakes();
+api.MapCards();
+api.MapReviews();
 api.MapActivity();
 api.MapMessages();
 api.MapImports();

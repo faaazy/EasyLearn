@@ -1,0 +1,24 @@
+.card-batches > .under { gap: 6px }
+.card-batches .word-tools { margin: 8px 0 16px }
+.card-batches .word-tools button { flex: 1; padding-inline: 5px }
+.card-batches > p, .card-batches small, .card-batches time { display: block; color: var(--muted); font-size: .9rem }
+.card-batches p[role=status] { display: flex; align-items: center; gap: 8px; color: var(--green); margin-bottom: 12px }
+.card-batches article, .batch-toolbar, .batch-confirm {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+}
+.card-batches article { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
+.batch-confirm { margin-left: auto }
+.batch-toolbar { margin: 12px 0; font-size: .92rem }
+.card-batches .primary { padding: 9px 14px }
+.batch-words { max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain }
+.batch-words label { display: flex; gap: 12px; padding: 12px; border-radius: 12px; cursor: pointer; white-space: pre-wrap }
+.batch-words label + label { margin-top: 4px }
+.batch-words label:has(:checked) { background: var(--soft) }
+.batch-words input[type=checkbox] { width: 19px; height: 19px; padding: 0; margin: 3px 0 0; flex: none; accent-color: var(--accent) }
+.batch-words strong { display: block; font-weight: 650; color: var(--ink); font-size: 1.05rem }
+.batch-words small { margin-top: 4px; font-weight: normal }
+.vocabulary .deck-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+.deck-actions .practice-start { margin: 0; flex: 1 1 135px; padding-inline: 6px }
+.card-batches details { width: 100%; font-size: .9rem }
+.card-batches summary { cursor: pointer; color: var(--accent) }
+.card-batches details p { padding: 6px 12px; white-space: pre-wrap }

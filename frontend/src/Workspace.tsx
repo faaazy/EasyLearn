@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, NotebookPen, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
+import { ArrowLeft, BookOpenText, Layers, SpellCheck, NotebookPen, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
 import { kinds, type Course, type Conversation } from './api'
 import Chat from './Chat'
+import Vocabulary, { type Clip } from './Vocabulary'
 import Memory from './Memory'
 import { Badge } from './shared'
 import './workspace.css'
@@ -48,6 +49,7 @@ export default function Workspace({ course, active }: { course: Course; active: 
     desktop.addEventListener('change', resetLayout)
     return () => desktop.removeEventListener('change', resetLayout)
   }, [desktop])
+  const [vocabulary, setVocabulary] = useState<Clip | null>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const PanelIcon = memory ? PanelRightClose : PanelRightOpen
   return (
@@ -57,6 +59,21 @@ export default function Workspace({ course, active }: { course: Course; active: 
           <ArrowLeft size={20} />
         </a>
         <h1 title={course.title}>{course.title}</h1>
+        <button className="tool vocabulary-open" aria-label={t('vocabulary')} title={t('vocabulary')}
+          aria-haspopup="dialog" onClick={() => setVocabulary({})}>
+          <BookOpenText size={19} />
+          <span>{t('vocabulary')}</span>
+        </button>
+        <button className="tool" aria-label={t('mistakes')} title={t('mistakes')}
+          aria-haspopup="dialog" onClick={() => setVocabulary({ mistakes: true })}>
+          <SpellCheck size={19} />
+          <span>{t('mistakes')}</span>
+        </button>
+        <button className="tool" aria-label={t('cards')} title={t('cards')}
+          aria-haspopup="dialog" onClick={() => setVocabulary({ cards: true })}>
+          <Layers size={19} />
+          <span>{t('cards')}</span>
+        </button>
         <button
           className="tool"
           ref={toggle}
@@ -86,7 +103,7 @@ export default function Workspace({ course, active }: { course: Course; active: 
           ))}
           <Postcard />
         </aside>
-        <Chat key={active.id} active={active} courseId={course.id} />
+        <Chat addWord={setVocabulary} key={active.id} active={active} courseId={course.id} />
         <aside id="courseMemory" hidden={!memory} className="memory" aria-label={t('memory')}>
           <div className="memoryTitle">
             <NotebookPen size={21} />
@@ -105,6 +122,9 @@ export default function Workspace({ course, active }: { course: Course; active: 
           <Memory courseId={course.id} />
         </aside>
       </div>
+      {vocabulary && <Vocabulary key={course.id + (vocabulary.cards ? '/cards' : '/notes')}
+        courseId={course.id} clip={vocabulary} close={() => setVocabulary(null)}
+        makeCard={seed => setVocabulary({ cards: true, seed })} />}
     </div>
   )
 }

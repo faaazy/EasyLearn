@@ -20,6 +20,14 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<OwnerActivity> OwnerActivities => Set<OwnerActivity>();
     internal DbSet<CourseCover> CourseCovers => Set<CourseCover>();
     internal DbSet<ActivityMark> ActivityMarks => Set<ActivityMark>();
+    internal DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
+    internal DbSet<LearnerError> LearnerErrors => Set<LearnerError>();
+    internal DbSet<Flashcard> Flashcards => Set<Flashcard>();
+    internal DbSet<CardRevision> CardRevisions => Set<CardRevision>();
+    internal DbSet<CardBatch> CardBatches => Set<CardBatch>();
+    internal DbSet<CardBatchItem> CardBatchItems => Set<CardBatchItem>();
+    internal DbSet<ReviewState> ReviewStates => Set<ReviewState>();
+    internal DbSet<ReviewLog> ReviewLogs => Set<ReviewLog>();
 
     internal Task LockConversationStateAsync(Guid id, CancellationToken ct) =>
         Database.ExecuteSqlAsync($"""
@@ -43,6 +51,46 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         var profiles = model.Entity<LearningProfile>();
         profiles.HasKey(p => new { p.OwnerId, p.CourseId });
         profiles.Property(p => p.MethodSourcesJson).HasDefaultValue("[]");
+
+        ConfigureEntry<VocabularyItem>();
+        ConfigureEntry<Flashcard>();
+        var revisions = model.Entity<CardRevision>();
+        revisions.HasKey(r => new { r.OwnerId, r.CourseId, r.CardId, r.Version });
+        revisions.HasOne<Flashcard>().WithMany().HasForeignKey(r => new { r.OwnerId, r.CourseId, r.CardId });
+        Scope<CardRevision>();
+
+        var batches = model.Entity<CardBatch>();
+        batches.HasKey(b => new { b.OwnerId, b.CourseId, b.Id });
+        batches.HasOne<Course>().WithMany().HasForeignKey(b => new { b.OwnerId, b.CourseId });
+        batches.HasMany(b => b.Items).WithOne().HasForeignKey(i => new { i.OwnerId, i.CourseId, i.BatchId });
+        Scope<CardBatch>();
+
+        var items = model.Entity<CardBatchItem>();
+        items.HasKey(i => new { i.OwnerId, i.CourseId, i.VocabularyId });
+        items.HasOne<VocabularyItem>().WithOne()
+            .HasForeignKey<CardBatchItem>(i => new { i.OwnerId, i.CourseId, i.VocabularyId });
+        items.HasOne(i => i.Card).WithOne()
+            .HasForeignKey<CardBatchItem>(i => new { i.OwnerId, i.CourseId, i.CardId });
+        Scope<CardBatchItem>();
+
+        ConfigureEntry<LearnerError>();
+        var mistakes = model.Entity<LearnerError>();
+        mistakes.Property(e => e.Occurrences).HasDefaultValue(1);
+        mistakes.ToTable("LearnerErrors", table => table.HasCheckConstraint("CK_LearnerErrors_Occurrences",
+            $"\"Occurrences\" BETWEEN 1 AND {LearnerError.OccurrenceLimit}"));
+
+        // A derived card has a stable course/card key but no row in Flashcards until edited.
+        var reviews = model.Entity<ReviewState>();
+        reviews.HasKey(s => new { s.OwnerId, s.CourseId, s.CardId });
+        reviews.HasOne<Course>().WithMany().HasForeignKey(s => new { s.OwnerId, s.CourseId });
+        reviews.Property(s => s.StateJson).HasColumnType("jsonb");
+        reviews.HasIndex(s => new { s.OwnerId, s.DueAt });
+        var log = model.Entity<ReviewLog>();
+        log.HasKey(l => new { l.OwnerId, l.EventId });
+        log.HasOne<ReviewState>().WithMany().HasForeignKey(l => new { l.OwnerId, l.CourseId, l.CardId });
+        log.HasIndex(l => new { l.OwnerId, l.CourseId, l.CardId, l.ReviewVersion }).IsUnique();
+        log.ToTable("ReviewLogs", table => table.HasCheckConstraint("CK_ReviewLogs_Rating",
+            "\"Rating\" BETWEEN 1 AND 4"));
 
         var conversations = model.Entity<Conversation>();
         conversations.HasKey(c => new { c.OwnerId, c.Id });
@@ -105,6 +153,8 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
             .HasForeignKey(e => new { e.OwnerId, e.CourseId, e.ExternalChatId, e.ExternalMessageId });
 
         Scope<Course>();
+        Scope<ReviewState>();
+        Scope<ReviewLog>();
         Scope<LearningProfile>();
         Scope<Conversation>();
         Scope<ConversationState>();
@@ -117,10 +167,37 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         Scope<CourseCover>();
         Scope<ActivityMark>();
 
+        void ConfigureEntry<T>() where T : CourseEntry
+        {
+            var entries = model.Entity<T>();
+            entries.HasKey(e => new { e.OwnerId, e.CourseId, e.Id });
+            entries.HasOne<Course>().WithMany().HasForeignKey(e => new { e.OwnerId, e.CourseId });
+            Scope<T>();
+        }
+
         void Scope<T>() where T : OwnedRow
         {
             model.Entity<T>().HasQueryFilter(row => row.OwnerId == OwnerId);
             model.Entity<T>().Property(row => row.Version).IsConcurrencyToken();
+        }
+    }
+
+    // A restore imports the original timestamps and versions, including immutable card revisions.
+    // Use a clean context per trial and only INSERT. All owner keys come from that context.
+    internal async Task RestoreAsync(IEnumerable<OwnedRow> rows, CancellationToken ct)
+    {
+        if (OwnerId == Guid.Empty || Database.CurrentTransaction == null || ChangeTracker.Entries().Any())
+            throw new InvalidOperationException("Expected an isolated restore transaction.");
+
+        foreach (var batch in rows.Chunk(500))
+        {
+            foreach (var row in batch)
+            {
+                row.OwnerId = OwnerId;
+                Entry(row).State = EntityState.Added;
+            }
+            await base.SaveChangesAsync(ct);
+            ChangeTracker.Clear();
         }
     }
 

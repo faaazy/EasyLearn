@@ -38,6 +38,7 @@ public sealed class LearningProfile : OwnedRow
 {
     public Guid CourseId { get; set; }
     public string Method { get; set; } = "";
+    [System.Text.Json.Serialization.JsonInclude]
     internal string MethodSourcesJson { get; set; } = "[]";
     public string Note { get; set; } = "";
 }

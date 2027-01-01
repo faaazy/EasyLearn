@@ -37,12 +37,26 @@ export function request<T>(
   return send<T>(path, method, body, signal, 15_000)
 }
 
+export function downloadBackup(id: string, signal: AbortSignal) {
+  return send<Blob>('courses/' + id + '/backup', 'GET', undefined, signal, 70_000, 'blob')
+}
+
+export type BackupReport = {
+  title: string; conversations: number; messages: number; importedMessages: number
+  marks: number; words: number; mistakes: number; cards: number; reviews: number; batches: number
+}
+
+export function checkBackup(file: Blob, signal: AbortSignal) {
+  return send<BackupReport>('courses/backup/check', 'POST', file, signal, 70_000)
+}
+
 async function send<T>(
   path: string,
   method: string,
   body: unknown,
   signal: AbortSignal | undefined,
   timeoutMs: number,
+  format: 'json' | 'blob' = 'json',
 ): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs)
   try {
@@ -60,18 +74,19 @@ async function send<T>(
         'Accept-Language': document.documentElement.lang,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: JSON.stringify(body),
+      body: body instanceof Blob ? body : JSON.stringify(body),
     })
     if (response.status === 401 || response.status === 403) auth.reject()
     if (!response.ok) {
       const codes: Record<number, string> = { 400: 'invalid', 404: 'missing', 409: 'conflict' }
+      if (format === 'blob' || body instanceof Blob) codes[413] = 'backupLarge'
       throw new Error(codes[response.status] || 'unavailable')
     }
-    const result = response.status === 204 ? undefined : await response.json()
+    const result = response.status === 204 ? undefined : format === 'blob' ? await response.blob() : await response.json()
     auth.signal?.throwIfAborted()
     return result as T
   } catch (error) {
-    if (error instanceof Error && ['invalid', 'missing', 'conflict'].includes(error.message)) throw error
+    if (error instanceof Error && ['invalid', 'missing', 'conflict', 'backupLarge'].includes(error.message)) throw error
     throw new Error('unavailable')
   }
 }
