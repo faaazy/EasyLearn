@@ -36,6 +36,7 @@ internal static class CardEndpoints
     {
         api.MapGet("/cards", AllCards).WithTags("Cards").Produces<CardEntry[]>();
         var cards = api.MapGroup("/courses/{courseId:guid}/cards").WithTags("Cards");
+        cards.MapBatches();
         cards.MapGet("", CourseCards).Produces<CardEntry[]>().ProducesProblem(404);
         cards.MapGet("/{id:guid}/history", History).Produces<PreviousText[]>()
             .ProducesProblem(400).ProducesProblem(404);

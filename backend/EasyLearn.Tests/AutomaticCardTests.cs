@@ -54,6 +54,32 @@ public sealed partial class MistakeTests
     }
 
     [Fact]
+    public async Task ANewlyFrequentMistakePreventsGeneratingTheSamePairFromVocabulary()
+    {
+        await using var app = database.CreateApp();
+        using var client = app.CreateClient();
+        var course = Assert.Single(await Read<Course[]>(await client.GetAsync("/api/courses")));
+        var path = $"/api/courses/{course.Id}";
+        var mistake = Example();
+        (await Post(client, $"{path}/mistakes", mistake)).EnsureSuccessStatusCode();
+        var word = new { id = Guid.NewGuid(), term = mistake.Correction, meaning = mistake.Original };
+        (await client.PostAsJsonAsync($"{path}/vocabulary", word)).EnsureSuccessStatusCode();
+        var batches = $"{path}/cards/batches";
+        var before = await Read<BatchPreview>(await client.GetAsync(batches));
+        Assert.Equal(word.id, Assert.Single(before.Candidates).Id);
+        var lesson = await Messages(client, course.Id, "lesson");
+        await Say(client, lesson, mistake.Original);
+        await Say(client, lesson, mistake.Original);
+
+        var request = new { id = Guid.NewGuid(), items = new[] { new { word.id, version = 1 } } };
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(batches, request)).StatusCode);
+        var after = await Read<BatchPreview>(await client.GetAsync(batches));
+        Assert.Empty(after.Candidates);
+        Assert.Empty(after.Batches);
+        Assert.Equal(mistake.Id, Assert.Single(await Deck(client)).Id);
+    }
+
+    [Fact]
     public async Task AutomaticCardsFollowTheirSourceUntilEditedAndNeverReplaceAnOverride()
     {
         await using var app = database.CreateApp();

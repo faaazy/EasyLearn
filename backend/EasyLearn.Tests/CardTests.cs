@@ -9,11 +9,11 @@ public sealed partial class CardTests(PostgresFixture database) : IClassFixture<
     private record Card(Guid Id, string Front, string Back, string Context, long Version, bool Archived);
     private static Card Example() => new(Guid.NewGuid(), "забронировать", "to book", "I'd like to book a room.", 1, false);
 
-    private static async Task<string> Cards(HttpClient client)
-    {
-        var course = Assert.Single((await client.GetFromJsonAsync<Course[]>("/api/courses"))!);
-        return $"/api/courses/{course.Id}/cards";
-    }
+    private static async Task<Guid> CourseId(HttpClient client) =>
+        Assert.Single((await client.GetFromJsonAsync<Course[]>("/api/courses"))!).Id;
+
+    private static string Cards(Guid course) => $"/api/courses/{course}/cards";
+    private static async Task<string> Cards(HttpClient client) => Cards(await CourseId(client));
 
     private static async Task<T> Read<T>(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)
     {

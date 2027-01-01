@@ -24,6 +24,8 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<LearnerError> LearnerErrors => Set<LearnerError>();
     internal DbSet<Flashcard> Flashcards => Set<Flashcard>();
     internal DbSet<CardRevision> CardRevisions => Set<CardRevision>();
+    internal DbSet<CardBatch> CardBatches => Set<CardBatch>();
+    internal DbSet<CardBatchItem> CardBatchItems => Set<CardBatchItem>();
     internal DbSet<ReviewState> ReviewStates => Set<ReviewState>();
     internal DbSet<ReviewLog> ReviewLogs => Set<ReviewLog>();
 
@@ -56,6 +58,20 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
         revisions.HasKey(r => new { r.OwnerId, r.CourseId, r.CardId, r.Version });
         revisions.HasOne<Flashcard>().WithMany().HasForeignKey(r => new { r.OwnerId, r.CourseId, r.CardId });
         Scope<CardRevision>();
+
+        var batches = model.Entity<CardBatch>();
+        batches.HasKey(b => new { b.OwnerId, b.CourseId, b.Id });
+        batches.HasOne<Course>().WithMany().HasForeignKey(b => new { b.OwnerId, b.CourseId });
+        batches.HasMany(b => b.Items).WithOne().HasForeignKey(i => new { i.OwnerId, i.CourseId, i.BatchId });
+        Scope<CardBatch>();
+
+        var items = model.Entity<CardBatchItem>();
+        items.HasKey(i => new { i.OwnerId, i.CourseId, i.VocabularyId });
+        items.HasOne<VocabularyItem>().WithOne()
+            .HasForeignKey<CardBatchItem>(i => new { i.OwnerId, i.CourseId, i.VocabularyId });
+        items.HasOne(i => i.Card).WithOne()
+            .HasForeignKey<CardBatchItem>(i => new { i.OwnerId, i.CourseId, i.CardId });
+        Scope<CardBatchItem>();
 
         ConfigureEntry<LearnerError>();
         var mistakes = model.Entity<LearnerError>();

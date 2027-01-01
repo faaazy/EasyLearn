@@ -104,6 +104,78 @@ namespace EasyLearn.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.CardBatch", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ArchivedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "CourseId", "Id");
+
+                    b.ToTable("CardBatches", "learning");
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.CardBatchItem", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VocabularyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VocabularyVersion")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "CourseId", "VocabularyId");
+
+                    b.HasIndex("OwnerId", "CourseId", "BatchId");
+
+                    b.HasIndex("OwnerId", "CourseId", "CardId")
+                        .IsUnique();
+
+                    b.ToTable("CardBatchItems", "learning");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.CardRevision", b =>
                 {
                     b.Property<Guid>("OwnerId")
@@ -786,6 +858,38 @@ namespace EasyLearn.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EasyLearn.Api.Data.CardBatch", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.Course", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.CardBatchItem", b =>
+                {
+                    b.HasOne("EasyLearn.Api.Data.CardBatch", null)
+                        .WithMany("Items")
+                        .HasForeignKey("OwnerId", "CourseId", "BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EasyLearn.Api.Data.Flashcard", "Card")
+                        .WithOne()
+                        .HasForeignKey("EasyLearn.Api.Data.CardBatchItem", "OwnerId", "CourseId", "CardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EasyLearn.Api.Data.VocabularyItem", null)
+                        .WithOne()
+                        .HasForeignKey("EasyLearn.Api.Data.CardBatchItem", "OwnerId", "CourseId", "VocabularyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Card");
+                });
+
             modelBuilder.Entity("EasyLearn.Api.Data.CardRevision", b =>
                 {
                     b.HasOne("EasyLearn.Api.Data.Flashcard", null)
@@ -932,6 +1036,11 @@ namespace EasyLearn.Api.Migrations
                         .HasForeignKey("OwnerId", "CourseId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyLearn.Api.Data.CardBatch", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("EasyLearn.Api.Data.Conversation", b =>
