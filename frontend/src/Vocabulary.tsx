@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Archive, ArchiveRestore, BookOpenText, Layers, Pencil, Plus, Search, SpellCheck, X } from 'lucide-react'
+import { Archive, ArchiveRestore, BookOpenText, History, Layers, Pencil, Plus, Search, SpellCheck, X } from 'lucide-react'
 import { request } from './api'
 import { Failure } from './shared'
 import { WordExamples } from './WordExamples'
 import { reviewTime } from './reviews'
 import CardPractice, { type CardText, type PracticeCard } from './CardPractice'
+import { CardHistory } from './CardHistory'
 import './vocabulary.css'
 
 export type Clip = { cards?: boolean; seed?: CardText & { id?: string }; mistakes?: boolean; term?: string; context?: string }
@@ -54,6 +55,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   const ref = useRef<HTMLDialogElement>(null)
   const client = useQueryClient()
   const { mistakes, cards } = clip
+  const [history, setHistory] = useState<(Entry & CardText) | null>(null)
   const [practice, setPractice] = useState<PracticeCard[] | null>(null)
   const title = cards ? 'cards' : mistakes ? 'mistakes' : 'vocabulary'
   const createLabel = cards ? 'newCard' : mistakes ? 'newMistake' : 'newWord'
@@ -121,10 +123,14 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
       onCancel={event => { event.preventDefault(); if (!save.isPending) close() }}>
       <header>
         <Icon size={23} />
-        <h2 id="word-title">{draft ? t(draft.version ? 'editWord' : createLabel) : t(title)}</h2>
+        <h2 id="word-title">{history ? t('cardHistory') : draft ? t(draft.version ? 'editWord' : createLabel) : t(title)}</h2>
         <button aria-label={t('close')} disabled={save.isPending} onClick={close}><X size={20} /></button>
       </header>
-      {practice ? <CardPractice cards={practice} leave={() => setPractice(null)} /> : draft ? (
+      {history ? <CardHistory current={history} path={path + '/' + history.id + '/history'}
+        leave={() => setHistory(null)} select={text => {
+          setDraft({ ...history, ...text })
+          setHistory(null)
+        }} /> : practice ? <CardPractice cards={practice} leave={() => setPractice(null)} /> : draft ? (
         <form id="word-form" onSubmit={event => {
           event.preventDefault()
           if (!save.isPending && !conflict && valid) save.mutate(draft)
@@ -177,7 +183,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
           ? <button className="under" onClick={() => { setDraft(latest); save.reset() }}>{t('latestWord')}</button>
           : draft && entries.isError && <Failure error={entries.error} retry={entries.refetch} />}
       </div> : <Failure error={save.error} />)}
-      {practice ? null : draft ? <footer>
+      {practice || history ? null : draft ? <footer>
         <button disabled={save.isPending} onClick={() => { save.reset(); setDraft(null) }}>{t('cancel')}</button>
         <button className="primary" form="word-form"
           disabled={save.isPending || conflict || !valid}>{t('save')}</button>
@@ -202,6 +208,11 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
                 {(entry.occurrences ?? 0) >= 2 && <span className="frequent-label">
                   {t('frequentMistake')}
                 </span>}
+                {'front' in entry && entry.version > 1 && <button className="make-card"
+                  aria-label={t('cardHistory') + ' · ' + entry.front} disabled={save.isPending}
+                  onClick={() => { save.reset(); setHistory(entry) }}>
+                  <History size={16} />{t('cardHistory')}
+                </button>}
                 {'term' in entry && <WordExamples key={entry.term} path={path + "/" + entry.id + "/examples"} term={entry.term} />}
                 {!archived && !('front' in entry) && (entry.occurrences ?? 0) < 2 && <button className="make-card"
                   disabled={save.isPending} onClick={() => makeCard('term' in entry

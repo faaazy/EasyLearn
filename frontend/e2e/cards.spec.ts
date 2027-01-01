@@ -142,3 +142,66 @@ test.describe('local review day', () => {
     await expect(dialog.getByText('after DST')).toHaveCount(0)
   })
 })
+
+test('phone restores a previous card text only after saving, keeping the review and the newer text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const path = await course(page) + '/cards'
+  const id = randomUUID()
+  const original = { front: 'Можно заселиться раньше?', back: 'Can I check in early?', context: 'My flight arrives at noon.' }
+  const edited = { front: 'В какое время можно заселиться?', back: 'What time is check-in?', context: 'We arrive on Friday.' }
+  expect((await page.request.post(path, { data: { id, ...original } })).status()).toBe(201)
+  const review = await page.request.post(path + '/' + id + '/reviews', {
+    data: { eventId: randomUUID(), cardVersion: 1, reviewVersion: 0, rating: 3 },
+  })
+  const { dueAt } = await review.json()
+  expect((await page.request.put(path + '/' + id, { data: { ...edited, archived: false, version: 1 } })).ok()).toBeTruthy()
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const history = dialog.getByRole('button', { name: /^История изменений/ })
+  await history.click()
+  await expect(dialog.getByText(edited.back)).toBeVisible()
+  await expect(dialog.getByText(original.context)).toBeVisible()
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+  const restore = dialog.getByText('Вернуть этот текст')
+  await restore.click()
+  await expect(dialog.getByLabel('Вопрос')).toHaveValue(original.front)
+  await dialog.getByText('Отмена', { exact: true }).click()
+  await expect(dialog.getByText(edited.front)).toBeVisible()
+  await history.click()
+  await restore.click()
+  await dialog.getByText('Сохранить').click()
+  await expect(dialog.getByText(original.front)).toBeVisible()
+  const [stored] = await (await page.request.get(path)).json()
+  expect(stored).toMatchObject({ ...original, version: 3, dueAt, reviewVersion: 1 })
+  await history.click()
+  await expect(dialog.getByText(edited.back)).toBeVisible()
+  await expect(dialog.getByText('Совпадает с текущим текстом')).toBeVisible()
+  await expect(restore).toHaveCount(1)
+})
+
+test('older card revisions load on demand and a stale restore cannot overwrite a concurrent edit', async ({ page }) => {
+  const path = await course(page) + '/cards'
+  const id = randomUUID()
+  const front = 'У меня есть бронь'
+  expect((await page.request.post(path, { data: { id, front, back: 'I have a reservation.' } })).ok()).toBeTruthy()
+  const edit = (version: number) => page.request.put(path + '/' + id, {
+    data: { front, back: 'Reservation ' + version, version, archived: false },
+  })
+  for (let version = 1; version <= 21; version++) expect((await edit(version)).ok()).toBeTruthy()
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /^История изменений/ }).click()
+  const older = dialog.getByText('Более ранние версии')
+  await expect(older).toBeVisible()
+  const first = dialog.getByRole('article').filter({ hasText: 'I have a reservation.' })
+  await expect(first).toHaveCount(0)
+  await older.click()
+  await first.getByText('Вернуть этот текст').click()
+  expect((await edit(22)).ok()).toBeTruthy()
+  await dialog.getByText('Сохранить').click()
+  await expect(dialog.getByRole('alert')).toContainText('изменена на другом устройстве')
+  const answer = dialog.getByRole('textbox', { name: 'Ответ', exact: true })
+  await expect(answer).toHaveValue('I have a reservation.')
+  await dialog.getByText('Открыть актуальную версию').click()
+  await expect(answer).toHaveValue('Reservation 22')
+})

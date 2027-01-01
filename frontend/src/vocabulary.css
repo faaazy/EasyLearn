@@ -78,3 +78,13 @@ dialog.vocabulary {
   .courseBar h1 { grid-column: 2 / -1 }
   .courseBar .tool { width: 100% }
 }
+.card-history > button { gap: 6px }
+.card-history article { padding: 18px 0 }
+.card-history article + article { border-top: 1px solid var(--line) }
+.card-history .current-text { margin: 8px 0 16px; padding: 16px; border-radius: 14px; background: var(--soft) }
+.card-history strong { font-size: .88rem; color: var(--accent) }
+.card-history time, .card-history small, .card-history > p { display: block; font-size: .88rem; color: var(--muted) }
+.card-history article h3 { margin: 8px 0 4px; font-size: 1.35rem }
+.card-history article :is(h3, p) { white-space: pre-wrap }
+.card-history article :is(button, small) { margin-top: 10px }
+.card-history article button { padding: 0 12px; background: var(--tint) }
