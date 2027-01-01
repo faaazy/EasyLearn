@@ -170,7 +170,7 @@ test('phone restores a previous card text only after saving, keeping the review 
   await history.click()
   await restore.click()
   await dialog.getByText('Сохранить').click()
-  await expect(dialog.getByText(original.front)).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: original.front, exact: true })).toBeVisible()
   const [stored] = await (await page.request.get(path)).json()
   expect(stored).toMatchObject({ ...original, version: 3, dueAt, reviewVersion: 1 })
   await history.click()
