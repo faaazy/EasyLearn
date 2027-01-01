@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 
 namespace EasyLearn.Tests;
 
-public sealed class CardTests(PostgresFixture database) : IClassFixture<PostgresFixture>
+public sealed partial class CardTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
     private record Course(Guid Id);
     private record Card(Guid Id, string Front, string Back, string Context, long Version, bool Archived);
@@ -100,6 +100,8 @@ public sealed class CardTests(PostgresFixture database) : IClassFixture<Postgres
         var stale = await Put(client, path, card with { Archived = true });
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal(expected, Assert.Single(await List(client, path)));
+        var revision = Assert.Single(await History(client, $"{path}/{card.Id}/history"));
+        AssertRevision(card, revision);
     }
 
     [Fact]

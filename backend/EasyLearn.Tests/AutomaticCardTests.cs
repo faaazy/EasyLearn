@@ -71,6 +71,8 @@ public sealed partial class MistakeTests
         var updated = Assert.Single(await Deck(client));
         Assert.Equal(initial with { Version = source.Version, Context = source.Context }, updated);
         Assert.Equal(HttpStatusCode.Conflict, (await EditCard(client, initial)).StatusCode);
+        var history = $"/api/courses/{course.Id}/cards/{updated.Id}/history";
+        Assert.Empty(await Read<CardRevisionResponse[]>(await client.GetAsync(history)));
 
         var edit = updated with { Front = "My prompt", Back = "My answer" };
         var replies = await Task.WhenAll(EditCard(client, edit), EditCard(client, edit with { Back = "Different" }));
@@ -82,6 +84,9 @@ public sealed partial class MistakeTests
             .EnsureSuccessStatusCode();
         await Say(client, lesson, item.Original);
         Assert.Equal(saved with { Occurrences = 3 }, Assert.Single(await Deck(client)));
+        var revision = Assert.Single(await Read<CardRevisionResponse[]>(await client.GetAsync(history)));
+        Assert.Equal((updated.Version, updated.Front, updated.Back, updated.Context),
+            (revision.Version, revision.Front, revision.Back, revision.Context));
     }
 
     [Fact]
@@ -108,6 +113,8 @@ public sealed partial class MistakeTests
         Assert.Equal(generated.Version + 1, archived.Version);
         (await EditCard(client, archived with { Archived = false })).EnsureSuccessStatusCode();
         Assert.Equal(generated with { Version = archived.Version + 1, Occurrences = 3 }, Assert.Single(await Deck(client)));
+        var history = $"/api/courses/{course.Id}/cards/{generated.Id}/history";
+        Assert.Empty(await Read<CardRevisionResponse[]>(await client.GetAsync(history)));
     }
 
     [Fact]

@@ -15,6 +15,9 @@ internal static class CardEndpoints
         DateTimeOffset? DueAt = null,
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long ReviewVersion = 0);
 
+    internal sealed record PreviousText([property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
+        string Front, string Back, string Context, DateTimeOffset ReplacedAt);
+
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record CreateCard(Guid Id,
         [property: MaxLength(FrontLimit)] string Front,
@@ -34,6 +37,8 @@ internal static class CardEndpoints
         api.MapGet("/cards", AllCards).WithTags("Cards").Produces<CardEntry[]>();
         var cards = api.MapGroup("/courses/{courseId:guid}/cards").WithTags("Cards");
         cards.MapGet("", CourseCards).Produces<CardEntry[]>().ProducesProblem(404);
+        cards.MapGet("/{id:guid}/history", History).Produces<PreviousText[]>()
+            .ProducesProblem(400).ProducesProblem(404);
         cards.MapPost("", Create).Produces<CardEntry>(201)
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         cards.MapPut("/{id:guid}", Update).Produces<CardEntry>()
@@ -49,6 +54,33 @@ internal static class CardEndpoints
     }
 
     private static Task<IResult> AllCards(LearningDb db, CancellationToken ct) => List(null, db, ct);
+
+    private static async Task<IResult> History(Guid courseId, Guid id, long? before, int? limit,
+        LearningDb db, CancellationToken ct)
+    {
+        var count = limit ?? 20;
+        if (count is < 1 or > 100 || before <= 0)
+            return ApiError.Create(400, "Проверьте номер версии и размер страницы (от 1 до 100).",
+                "Check the version number and page size (1 to 100).");
+
+        if (!await db.Flashcards.AnyAsync(c => c.CourseId == courseId && c.Id == id, ct))
+        {
+            // Until the first edit, only a frequent, active mistake represents a card.
+            var source = await db.LearnerErrors.AsNoTracking().SingleOrDefaultAsync(
+                e => e.CourseId == courseId && e.Id == id && !e.Archived, ct);
+            if (source == null) return TypedResults.NotFound();
+            var counts = await MistakeFrequency.Count(db, [source], ct);
+            if (counts[source] < MistakeFrequency.AutomaticCardThreshold) return TypedResults.NotFound();
+            return TypedResults.Ok(Array.Empty<PreviousText>());
+        }
+
+        var page = await db.CardRevisions
+            .Where(r => r.CourseId == courseId && r.CardId == id && (before == null || r.Version < before))
+            .OrderByDescending(r => r.Version).Take(count)
+            .Select(r => new PreviousText(r.Version, r.Front, r.Back, r.Context, r.CreatedAt))
+            .ToArrayAsync(ct);
+        return TypedResults.Ok(page);
+    }
 
     private static async Task<IResult> List(Guid? courseId, LearningDb db, CancellationToken ct)
     {
@@ -69,8 +101,8 @@ internal static class CardEndpoints
         foreach (var source in sources.Values)
         {
             if (counts[source] < MistakeFrequency.AutomaticCardThreshold) continue;
-            var context = source.Context.Length == 0 ? source.Explanation : source.Context;
-            var card = new CardEntry(source.Id, source.Original, source.Correction, context,
+            var text = DerivedText(source);
+            var card = new CardEntry(source.Id, text.Front, text.Back, text.Context,
                 source.Version, false, source.CourseId, counts[source]);
             deck.Add((card, source.CreatedAt));
         }
@@ -119,12 +151,14 @@ internal static class CardEndpoints
         // Both POST and the first edit of an automatic card can insert into the same slot.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var (card, source, frequency) = await CardSlot.Lock(db, courseId, id, ct);
+        CardText? previous = card == null ? null : new(card.Front, card.Back, card.Context);
 
         if (card == null)
         {
             var derived = frequency >= MistakeFrequency.AutomaticCardThreshold;
             if (version != null && !derived) return TypedResults.NotFound();
             if (derived && version != source!.Version) return Conflict();
+            if (derived) previous = DerivedText(source!);
 
             card = new Flashcard
             {
@@ -135,8 +169,7 @@ internal static class CardEndpoints
         }
         else if (version == null)
         {
-            if (card.Front != text.Front || card.Back != text.Back || card.Context != text.Context)
-                return Conflict();
+            if (previous != text) return Conflict();
         }
         else
         {
@@ -147,6 +180,13 @@ internal static class CardEndpoints
             card.Archived = archived;
         }
 
+        if (version is long priorVersion && previous != null && previous != text)
+            db.CardRevisions.Add(new CardRevision
+            {
+                OwnerId = db.OwnerId, CourseId = courseId, CardId = id, Version = priorVersion,
+                Front = previous.Front, Back = previous.Back, Context = previous.Context
+            });
+
         await db.SaveChangesAsync(ct);
         var schedule = await Schedules(db, courseId).SingleOrDefaultAsync(s => s.CardId == id, ct);
         await transaction.CommitAsync(ct);
@@ -155,6 +195,9 @@ internal static class CardEndpoints
     }
 
     private sealed record CardText(string Front, string Back, string Context);
+
+    private static CardText DerivedText(LearnerError source) =>
+        new(source.Original, source.Correction, source.Context.Length == 0 ? source.Explanation : source.Context);
 
     private static CardText? Normalize(string? front, string? back, string? context)
     {

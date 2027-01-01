@@ -23,6 +23,7 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
     internal DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
     internal DbSet<LearnerError> LearnerErrors => Set<LearnerError>();
     internal DbSet<Flashcard> Flashcards => Set<Flashcard>();
+    internal DbSet<CardRevision> CardRevisions => Set<CardRevision>();
     internal DbSet<ReviewState> ReviewStates => Set<ReviewState>();
     internal DbSet<ReviewLog> ReviewLogs => Set<ReviewLog>();
 
@@ -51,6 +52,11 @@ public sealed class LearningDb(DbContextOptions<LearningDb> options, CurrentOwne
 
         ConfigureEntry<VocabularyItem>();
         ConfigureEntry<Flashcard>();
+        var revisions = model.Entity<CardRevision>();
+        revisions.HasKey(r => new { r.OwnerId, r.CourseId, r.CardId, r.Version });
+        revisions.HasOne<Flashcard>().WithMany().HasForeignKey(r => new { r.OwnerId, r.CourseId, r.CardId });
+        Scope<CardRevision>();
+
         ConfigureEntry<LearnerError>();
         var mistakes = model.Entity<LearnerError>();
         mistakes.Property(e => e.Occurrences).HasDefaultValue(1);
