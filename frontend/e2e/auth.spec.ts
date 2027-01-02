@@ -92,25 +92,90 @@ async function holdCourses(page: Page) {
   return { pending }
 }
 
-test('only the owner can resume courses and signing out clears private data', async ({
+test('remembered sign-in rechecks access after reopening and signs out all shared tabs', async ({
+  page, context,
+}) => {
+  const owner = await profile(page, true)
+  await expect(page.getByRole('checkbox', { name: 'Запомнить меня' })).toBeChecked()
+  await owner.signIn()
+  await expect(owner.card).toBeVisible()
+  const stored = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))
+  expect(stored).not.toContain(password)
+  await page.close()
+
+  const reopened = await context.newPage()
+  const { pending } = await holdCourses(reopened)
+  await reopened.goto('/#/courses')
+  const access = await pending
+  expect(access.request().headers().authorization).toBe('Bearer ' + owner.token)
+  await expect(reopened.getByText(course.title)).toHaveCount(0)
+  await access.fulfill({ json: [course] })
+  await expect(reopened.getByRole('heading', { name: course.title })).toBeVisible()
+  await reopened.evaluate(() => sessionStorage.setItem('pending/a', 'private draft'))
+
+  const tab = await context.newPage()
+  await tab.goto('/#/courses')
+  await expect(tab.getByRole('heading', { name: course.title })).toBeVisible()
+  await tab.getByRole('button', { name: 'Выйти', exact: true }).click()
+  for (const target of [tab, reopened]) {
+    await expect(target.getByLabel('Электронная почта')).toBeVisible()
+    await expect(target.getByText(course.title)).toHaveCount(0)
+    expect(await target.evaluate(() => sessionStorage.getItem('pending/a'))).toBeNull()
+  }
+  await reopened.reload()
+  await expect(reopened.getByLabel('Электронная почта')).toBeVisible()
+})
+
+test('a remembered session renews expired access before loading courses', async ({ page }) => {
+  const owner = await profile(page, true)
+  await owner.signIn()
+  await expect(owner.card).toBeVisible()
+  const rotated = randomUUID()
+  const user = await page.evaluate((refresh) => {
+    const key = Object.keys(localStorage).find(key => localStorage.getItem(key)?.includes(refresh))!
+    const session = JSON.parse(localStorage.getItem(key)!)
+    session.expires_at = 1
+    session.access_token = 'expired'
+    localStorage.setItem(key, JSON.stringify(session))
+    return session.user
+  }, owner.refresh)
+  await page.route(issuer + '/token?grant_type=refresh_token', async route => {
+    expect(route.request().postDataJSON().refresh_token).toBe(owner.refresh)
+    await route.fulfill({ json: {
+      access_token: owner.token, token_type: 'bearer', expires_in: 3600, refresh_token: rotated, user,
+    } })
+  })
+  await page.reload()
+  await expect(owner.card).toBeVisible()
+  const storage = await page.evaluate(() => JSON.stringify(localStorage))
+  expect(storage).toContain(rotated)
+  expect(storage).not.toContain(owner.refresh)
+})
+
+test('tab-only sign-in survives reload, isolates new tabs and clears private data at sign-out', async ({
   page,
   browser,
   baseURL,
 }) => {
   const owner = await profile(page, true)
+  await page.getByRole('checkbox', { name: 'Запомнить меня' }).uncheck()
   await owner.signIn()
   await expect(owner.card).toBeVisible()
   await page.getByRole('button', { name: 'EN', exact: true }).click()
   await page.reload()
   await expect(owner.card).toBeVisible()
   const local = await page.evaluate(() => JSON.stringify(localStorage))
+  expect(local).not.toContain(password)
   expect(local).not.toContain(owner.token)
   expect(local).not.toContain(owner.refresh)
-  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).toContain(owner.refresh)
+  const temporary = await page.evaluate(() => JSON.stringify(sessionStorage))
+  expect(temporary).toContain(owner.refresh)
+  expect(temporary).not.toContain(password)
 
   const tab = await page.context().newPage()
   await tab.goto('/#/courses')
   await expect(tab.getByLabel('Email')).toBeVisible()
+  await expect(tab.getByRole('checkbox', { name: 'Remember me' })).toBeVisible()
   await expect(tab.getByText(course.title)).toHaveCount(0)
   await tab.close()
 
@@ -204,7 +269,7 @@ test('the owner can sign out while the first course request is still pending', a
   await expect(page.getByLabel('Email')).toBeVisible()
   await route.fulfill({ json: [course] })
   await expect(owner.card).toHaveCount(0)
-  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(owner.refresh)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(owner.refresh)
 })
 
 test('mobile sign-in rejects an invalid password without opening the API', async ({ page }) => {
@@ -242,7 +307,7 @@ test('direct lesson link waits for owner access and closes on API rejection', as
   await page.getByRole('button', { name: 'Контекст урока' }).click()
   await expect(page.getByLabel('Электронная почта')).toBeVisible()
   await expect(page.getByText(course.title)).toHaveCount(0)
-  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(owner.refresh)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(owner.refresh)
 })
 
 test('calendar, cover and last conversation survive logout and sync between devices', async ({
@@ -282,15 +347,21 @@ test('calendar, cover and last conversation survive logout and sync between devi
   }
 })
 
-test('offline reload keeps the sign-in shell but never restores a signed-out course', async ({
+test('failed remote sign-out still forgets the session across offline and online reloads', async ({
   page, context,
 }) => {
   const owner = await profile(page, true)
   await page.evaluate(async () => { await navigator.serviceWorker.ready })
   await owner.signIn()
   await expect(owner.card).toBeVisible()
+  await page.route(logout, route => route.abort('internetdisconnected'))
+  const failed = page.waitForEvent('requestfailed', req => req.url() === logout)
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await failed
   await expect(page.getByLabel('Электронная почта')).toBeVisible()
+  const stored = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))
+  expect(stored).not.toContain(owner.refresh)
+  expect(stored).not.toContain(owner.token)
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByText(/Нет подключения к сети/)).toBeVisible()
@@ -299,6 +370,9 @@ test('offline reload keeps the sign-in shell but never restores a signed-out cou
   await expect(page.getByText(/You’re offline/)).toBeVisible()
   await context.setOffline(false)
   await expect(page.getByText('Sign in to pick up where you left off.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Email')).toBeVisible()
+  await expect(owner.card).toHaveCount(0)
 })
 
 test('a desktop lesson continues on a phone and sign-out protects its direct link', async ({
