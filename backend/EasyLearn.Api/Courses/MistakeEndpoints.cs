@@ -68,6 +68,7 @@ internal static class MistakeEndpoints
     {
         var text = Normalize(request.Original, request.Correction, request.Explanation, request.Context);
         if (text is null) return InvalidText();
+        if (CardTopics.ForCard(request.Id) != null) return ApiError.ForStatus(400);
         var entry = new LearnerError
         {
             CourseId = courseId, Id = request.Id, Original = text.Original, Correction = text.Correction,
