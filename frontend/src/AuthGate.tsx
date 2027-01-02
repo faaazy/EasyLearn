@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { AuthClient, type Session } from '@supabase/auth-js'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
@@ -12,18 +12,30 @@ import { clearPrivateData, endSession, project, publishable, refreshToken, start
 type Failure = ComponentProps<typeof SignIn>['error']
 type GateState = { client?: QueryClient; busy: boolean; error?: Failure; signingOut?: boolean }
 
-function configure() {
+const projectKey = 'easylearn:' + project
+const rememberedKey = projectKey + ':remembered'
+
+function initialMode() {
+  // Keep existing tab-only sessions private, including sessions from older builds.
+  const tab = sessionStorage.getItem(projectKey)
+  return !(tab && sessionStorage.getItem(projectKey + ':' + tab))
+}
+
+function configure(remember: boolean) {
   if (!project || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(project) ||
       !publishable?.startsWith('sb_publishable_')) return
-  // Isolate SDK broadcasts between tabs that have independent sessionStorage.
-  const key = 'easylearn:' + project
-  const tab = sessionStorage.getItem(key) ?? crypto.randomUUID()
-  sessionStorage.setItem(key, tab)
+  // The SDK uses the storage key as its cross-tab broadcast channel.
+  let storageKey = rememberedKey
+  if (!remember) {
+    const tab = sessionStorage.getItem(projectKey) ?? crypto.randomUUID()
+    sessionStorage.setItem(projectKey, tab)
+    storageKey = projectKey + ':' + tab
+  }
   return new AuthClient({
     url: project + '/auth/v1',
     headers: { apikey: publishable },
-    storage: sessionStorage,
-    storageKey: key + ':' + tab,
+    storage: remember ? localStorage : sessionStorage,
+    storageKey,
     persistSession: true,
     detectSessionInUrl: false,
     autoRefreshToken: true,
@@ -31,7 +43,6 @@ function configure() {
   })
 }
 
-const auth = configure()
 let active: { id: string; client: QueryClient; verified: boolean } | undefined
 let leaving = false
 
@@ -56,6 +67,12 @@ function ConnectionStatus() {
 
 export default function AuthGate({ createClient }: { createClient: () => QueryClient }) {
   const { t } = useTranslation()
+  const [connection, setConnection] = useState(() => {
+    const remember = initialMode()
+    return { remember, auth: configure(remember) }
+  })
+  const { auth } = connection
+  const signingIn = useRef(false)
   const [state, setState] = useState<GateState>({ busy: true })
 
   function reset(error?: Failure) {
@@ -97,6 +114,8 @@ export default function AuthGate({ createClient }: { createClient: () => QueryCl
     if (!auth) return
     const { data } = auth.onAuthStateChange((event, session: Session | null) => {
       if (leaving) return
+      // Changing storage starts a new SDK client with its own initial notification.
+      if (event === 'INITIAL_SESSION' && !session && signingIn.current) return
       if (!session) {
         reset(active ? 'expired' : undefined)
         return
@@ -108,20 +127,29 @@ export default function AuthGate({ createClient }: { createClient: () => QueryCl
       if (active) reset()
       const client = createClient()
       active = { id: session.user.id, client, verified: false }
-      startSession(session.access_token, () => void leave(!active?.verified && event === 'SIGNED_IN' ? 'denied' : 'expired'))
+      startSession(session.access_token, () => void leave(!active?.verified && (event === 'SIGNED_IN' || signingIn.current) ? 'denied' : 'expired'))
       verify(client)
     })
     return () => data.subscription.unsubscribe()
-  }, [createClient])
+  }, [auth, createClient])
 
-  async function submit(email: string, password: string) {
-    if (!auth || state.busy) return
+  async function submit(email: string, password: string, remember: boolean) {
+    if (!auth || state.busy || signingIn.current) return
+    signingIn.current = true
     setState({ busy: true })
     try {
-      const { error } = await auth.signInWithPassword({ email, password })
+      let client = auth
+      if (remember !== connection.remember) {
+        await auth.dispose()
+        client = configure(remember)!
+        setConnection({ remember, auth: client })
+      }
+      const { error } = await client.signInWithPassword({ email, password })
       if (error) setState({ busy: false, error: error.status === 400 ? 'invalid' : 'unavailable' })
     } catch {
       setState({ busy: false, error: 'unavailable' })
+    } finally {
+      signingIn.current = false
     }
   }
 

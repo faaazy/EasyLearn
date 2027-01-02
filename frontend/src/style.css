@@ -81,7 +81,7 @@ dialog button[type=button] { padding:.35rem; border-radius:50% }
 @media(max-width:1050px) {
   #root { grid-template-rows:auto auto 1fr }
   .sidebar { display:contents }
-  .sidebar nav { grid-row:2; display:flex; gap:4px; justify-content:center; border-bottom:1px solid var(--line); padding-bottom:6px }
+  .sidebar nav { grid-row:2; display:flex; flex-wrap:wrap; gap:4px; justify-content:center; border-bottom:1px solid var(--line); padding-bottom:6px }
   .toolbar,.brand { grid-area:1/1; height:66px; border:0 }
   .brand { margin-left:4%; padding:0; z-index:1; font-size:1.42rem; gap:5px }
   .brand svg { width:25px }
@@ -104,7 +104,13 @@ dialog button[type=button] { padding:.35rem; border-radius:50% }
   .languages:after { margin-left:5px }
   .languages button { padding-inline:8px }
 }
-@media(max-width:380px) {
+@media(max-width:450px) {
   .sidebar a:not(.brand) svg { display:none }
+}
+@media(max-width:380px) {
   .date { font-size:.74rem }
+}
+@media(max-width:359px) {
+  .sidebar a:not(.brand) { padding-inline:5px }
+  .sidebar .brand svg { display:none }
 }

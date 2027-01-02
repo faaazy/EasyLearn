@@ -1,3 +1,4 @@
+import { PracticePage } from './AllCards'
 import { secured } from './session'
 import { useActivity, type Activity } from './activity'
 import { useEffect, useRef, useState } from 'react'
@@ -114,7 +115,8 @@ export default function App({ signOut }: { signOut?: () => void }) {
   const [, page, id, branch] = hash.split('/')
   const importing = page === 'import'
   const { t } = useTranslation()
-  const today = !importing && page !== 'courses'
+  const practice = page === 'practice'
+  const today = !practice && !importing && page !== 'courses'
   const courses = useQuery({
     queryKey: ['courses'],
     // AuthGate already fetched the courses for this session.
@@ -133,7 +135,7 @@ export default function App({ signOut }: { signOut?: () => void }) {
     kinds.find((k) => k === (today && course?.id === recent ? lastKind : branch)) ?? 'lesson'
   const threads = useQuery({
     queryKey: ['threads', course?.id],
-    enabled: !importing && !!course && (!today || !secured || !!query.data),
+    enabled: !importing && !practice && !!course && (!today || !secured || !!query.data),
     queryFn: ({ signal }) =>
       request<Conversation[]>('courses/' + course!.id + '/conversations', 'GET', undefined, signal),
   })
@@ -147,6 +149,7 @@ export default function App({ signOut }: { signOut?: () => void }) {
       <Header
         signOut={signOut}
         today={today}
+        practice={practice}
         importing={importing}
         recent={importing ? previous : (course ?? previous)}
         lastKind={course && !importing ? kind : (kinds.find((k) => k === lastKind) ?? 'lesson')}
@@ -160,6 +163,8 @@ export default function App({ signOut }: { signOut?: () => void }) {
           <p>{t('loading')}</p>
         ) : courses.isError && !courses.data ? (
           <Failure error={courses.error} retry={courses.refetch} />
+        ) : practice ? (
+          <PracticePage courses={courses.data} />
         ) : secured && query.isPending ? (
           <p>{t('loading')}</p>
         ) : secured && query.isError && !query.data ? (

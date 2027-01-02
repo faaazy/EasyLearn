@@ -7,7 +7,7 @@ import './sign-in.css'
 type Props = {
   busy: boolean
   error?: 'invalid' | 'unavailable' | 'denied' | 'config' | 'expired'
-  onSubmit: (email: string, password: string) => void
+  onSubmit: (email: string, password: string, remember: boolean) => void
 }
 
 const copy = {
@@ -20,6 +20,8 @@ const copy = {
     password: 'Пароль',
     show: 'Показать пароль',
     hide: 'Скрыть пароль',
+    remember: 'Запомнить меня',
+    sharedDevice: 'На общем устройстве снимите галочку.',
     submit: 'Войти',
     busy: 'Входим…',
     invalid: 'Неверная почта или пароль. Попробуйте ещё раз.',
@@ -37,6 +39,8 @@ const copy = {
     password: 'Password',
     show: 'Show password',
     hide: 'Hide password',
+    remember: 'Remember me',
+    sharedDevice: 'Uncheck this on a shared device.',
     submit: 'Sign in',
     busy: 'Signing in…',
     invalid: 'Incorrect email or password. Try again.',
@@ -115,7 +119,7 @@ export default function SignIn({ busy, error, onSubmit }: Props) {
             if (disabled) return
             const data = new FormData(event.currentTarget)
             setVisible(false)
-            onSubmit(String(data.get('email')).trim(), String(data.get('password')))
+            onSubmit(String(data.get('email')).trim(), String(data.get('password')), data.has('remember'))
           }}
         >
           <div>
@@ -147,6 +151,19 @@ export default function SignIn({ busy, error, onSubmit }: Props) {
                 </button>
               </div>
             </div>
+            <label className="remember-login">
+              <input
+                type="checkbox"
+                name="remember"
+                defaultChecked
+                aria-labelledby="remember-label"
+                aria-describedby="remember-hint"
+              />
+              <span>
+                <span id="remember-label">{text.remember}</span>
+                <small id="remember-hint">{text.sharedDevice}</small>
+              </span>
+            </label>
             {error && <p role="alert">{text[error]}</p>}
             <button type="submit" className="primary">
               {busy ? text.busy : text.submit}
