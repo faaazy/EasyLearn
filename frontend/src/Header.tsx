@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   BookOpen,
+  Brain,
   ChevronRight,
   Import,
   LayoutDashboard,
@@ -17,12 +18,13 @@ import type { Course, Kind } from './api'
 type Props = {
   signOut?: () => void
   today: boolean
+  practice?: boolean
   importing?: boolean
   recent?: Course
   lastKind?: Kind
 }
 
-export function Header({ signOut, today, importing, recent, lastKind }: Props) {
+export function Header({ signOut, today, practice, importing, recent, lastKind }: Props) {
   const { t, i18n } = useTranslation()
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   const [collapsed, setCollapsed] = useState(false)
@@ -42,9 +44,13 @@ export function Header({ signOut, today, importing, recent, lastKind }: Props) {
             <LayoutDashboard />
             {t('today')}
           </a>
-          <a aria-current={!today && !importing ? 'page' : undefined} href="#/courses">
+          <a aria-current={!today && !practice && !importing ? 'page' : undefined} href="#/courses">
             <LibraryBig />
             {t('courses')}
+          </a>
+          <a aria-current={practice ? 'page' : undefined} href="#/practice">
+            <Brain />
+            {t('practiceCards')}
           </a>
           <span className="groupName">{t('resources')}</span>
           <a aria-current={importing ? 'page' : undefined} href="#/import">

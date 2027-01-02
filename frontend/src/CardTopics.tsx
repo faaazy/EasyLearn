@@ -21,8 +21,8 @@ export function includesCard(card: Origin, filter: Filter) {
     (filter.topic === 'all' || filter.topic === card.topicId))
 }
 
-export function CardFilters({ cards, filter, change, catalog }: {
-  cards: Origin[]; catalog?: Topic[]; filter: Filter; change: (filter: Filter) => void
+export function CardFilters({ cards, filter, change, catalog, tabs }: {
+  cards: Origin[]; tabs?: boolean; catalog?: Topic[]; filter: Filter; change: (filter: Filter) => void
 }) {
   const { t, i18n } = useTranslation()
   const topics = new Map<string, string>()
@@ -33,10 +33,14 @@ export function CardFilters({ cards, filter, change, catalog }: {
   const selected = catalog?.find(topic => topic.id === filter.topic)
   if (selected) topics.set(selected.id, i18n.language === 'ru' ? selected.titleRu : selected.titleEn)
   return <div className="card-filters">
-    <select aria-label={t('cardSource')} value={filter.source}
+    {tabs ? <div className="source-options" role="group" aria-label={t('cardSource')}>
+      {(Object.keys(sources) as Filter['source'][]).map(source =>
+        <button key={source} aria-pressed={filter.source === source}
+          onClick={() => change({ source, topic: 'all' })}>{t(sources[source])}</button>)}
+    </div> : <select aria-label={t('cardSource')} value={filter.source}
       onChange={event => change({ source: event.target.value as Filter['source'], topic: 'all' })}>
       {Object.entries(sources).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
-    </select>
+    </select>}
     {filter.source === 'topic' && <select aria-label={t('topicLabel')} value={filter.topic}
       onChange={event => change({ ...filter, topic: event.target.value })}>
       <option value="all">{t('everyTopic')}</option>
