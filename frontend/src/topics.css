@@ -1,0 +1,11 @@
+.card-filters { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap }
+.card-filters select { flex: 1 1 132px; min-width: 0; margin: 0; font-size: 1rem; padding: 9px }
+.origin-label, .topic-list small { font-size: .85rem; color: var(--muted) }
+.origin-label { display: inline-block; margin-bottom: 4px }
+.topic-list > p { margin: 12px 0 18px; color: var(--muted) }
+.topic-list button { gap: 6px }
+.topic-list article { display: flex; gap: 12px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line) }
+.topic-list article > svg { color: var(--accent) }
+.topic-list article div { flex: 1 }
+.topic-list .primary { padding: 8px 14px; font-size: .92rem }
+@media (max-width: 380px) { .topic-list article > svg { display: none } }
