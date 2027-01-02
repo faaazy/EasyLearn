@@ -65,15 +65,8 @@ internal static class CardBatchEndpoints
             .ToArrayAsync(ct);
         if (words.Length == 0) return [];
 
-        // Only frequent mistakes without a saved override contribute a derived card.
         var pairs = words.Select(w => (w.Front, w.Back)).ToHashSet();
-        var mistakes = await db.LearnerErrors.AsNoTracking()
-            .Where(e => e.CourseId == courseId && !e.Archived && !cards.Any(c => c.Id == e.Id))
-            .ToArrayAsync(ct);
-        var matching = mistakes.Where(e => pairs.Contains((e.Original, e.Correction))).ToArray();
-        foreach (var (mistake, count) in await MistakeFrequency.Count(db, matching, ct))
-            if (count >= MistakeFrequency.AutomaticCardThreshold)
-                pairs.Remove((mistake.Original, mistake.Correction));
+        await CardSlot.ExcludeAutomaticPairs(db, courseId, pairs, ct);
 
         // Keep only the newest vocabulary entry for each remaining pair.
         return words.Where(w => pairs.Remove((w.Front, w.Back))).ToArray();

@@ -1,3 +1,4 @@
+import { allSources, CardFilters, includesCard, OriginLabel, type Filter, type Origin } from './CardTopics'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +8,7 @@ import { Failure } from './shared'
 import { reviewTime, reviewTiming, useReviewClock } from './reviews'
 import CardPractice, { type PracticeCard } from './CardPractice'
 
-type StudyCard = PracticeCard & { occurrences: number }
+type StudyCard = Origin & PracticeCard & { occurrences: number }
 
 export default function AllCards({ courses }: { courses: Course[] }) {
   const { t } = useTranslation()
@@ -36,8 +37,10 @@ function Deck({ courses, close }: { courses: Course[]; close: () => void }) {
     return () => node.close()
   }, [])
   const names = new Map(courses.map(c => [c.id, c.title]))
-  const cards = query.data ?? []
-  const now = useReviewClock(cards)
+  const [filter, setFilter] = useState<Filter>(allSources)
+  const all = query.data ?? []
+  const now = useReviewClock(all)
+  const cards = all.filter(card => includesCard(card, filter))
   const due = cards.filter(c => !c.dueAt || Date.parse(c.dueAt) <= now.getTime())
   const later = cards.filter(c => reviewTiming(c.dueAt, now) === 'laterToday')
     .sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!))
@@ -52,13 +55,15 @@ function Deck({ courses, close }: { courses: Course[]; close: () => void }) {
     {session ? <CardPractice cards={session} courses={names} leave={() => setSession(null)} />
       : query.isPending ? <p>{t('loading')}</p>
       : query.isError ? <Failure error={query.error} retry={query.refetch} />
-      : !cards.length ? <p>{t('automaticHint')}</p>
+      : !all.length ? <p>{t('automaticHint')}</p>
       : <>
+        <CardFilters cards={all} filter={filter} change={setFilter} />
         <div className="word-tools review-tabs">
           <button aria-pressed={today} onClick={() => setToday(true)}>{t('dueToday')} · {due.length + later.length}</button>
           <button aria-pressed={!today} onClick={() => setToday(false)}>{t('allDeck')} · {cards.length}</button>
         </div>
-        {queue.length ? <p>{t('frequentFirst')}</p> : <p role="status">{t('caughtUp')}</p>}
+        {queue.length ? queue.some(card => card.occurrences >= 2) && <p>{t('frequentFirst')}</p>
+          : <p role="status">{t(cards.length ? 'caughtUp' : 'emptySource')}</p>}
         {!!queue.length &&
         <button className="primary practice-start" onClick={() => setSession(queue)}>
           {t('practiceCards')} · {queue.length}
@@ -66,6 +71,7 @@ function Deck({ courses, close }: { courses: Course[]; close: () => void }) {
         <ul>{visible.map(card => <li key={card.courseId + '/' + card.id}>
           <div>
             <p className="deck-course">{names.get(card.courseId)}</p>
+            <OriginLabel card={card} />
             <h3>{card.front}</h3>
             <p className="deck-course">
               {t(reviewTiming(card.dueAt, now))}

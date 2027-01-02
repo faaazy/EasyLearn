@@ -13,7 +13,8 @@ internal static class CardEndpoints
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version, bool Archived, Guid CourseId,
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] int Occurrences,
         DateTimeOffset? DueAt = null,
-        [property: JsonNumberHandling(JsonNumberHandling.Strict)] long ReviewVersion = 0);
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] long ReviewVersion = 0,
+        string Source = "manual", string? TopicId = null, string? TopicTitleRu = null, string? TopicTitleEn = null);
 
     internal sealed record PreviousText([property: JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
         string Front, string Back, string Context, DateTimeOffset ReplacedAt);
@@ -37,6 +38,7 @@ internal static class CardEndpoints
         api.MapGet("/cards", AllCards).WithTags("Cards").Produces<CardEntry[]>();
         var cards = api.MapGroup("/courses/{courseId:guid}/cards").WithTags("Cards");
         cards.MapBatches();
+        cards.MapTopics();
         cards.MapGet("", CourseCards).Produces<CardEntry[]>().ProducesProblem(404);
         cards.MapGet("/{id:guid}/history", History).Produces<PreviousText[]>()
             .ProducesProblem(400).ProducesProblem(404);
@@ -90,21 +92,21 @@ internal static class CardEndpoints
         var counts = await MistakeFrequency.Count(db, mistakes, ct);
         var sources = mistakes.ToDictionary(e => (e.CourseId, e.Id));
         // Include archived cards until after merging. An archived override must still suppress its source.
-        var saved = await db.Flashcards.AsNoTracking()
-            .Where(c => courseId == null || c.CourseId == courseId).ToArrayAsync(ct);
+        var saved = await SavedCards(db, courseId).ToArrayAsync(ct);
         var deck = new List<(CardEntry Card, DateTimeOffset CreatedAt)>();
-        foreach (var item in saved)
+        foreach (var row in saved)
         {
+            var item = row.Card;
             var linked = sources.Remove((item.CourseId, item.Id), out var source);
             if (courseId != null || !item.Archived)
-                deck.Add((Describe(item, linked ? counts[source!] : 0), item.CreatedAt));
+                deck.Add((Describe(row, linked ? counts[source!] : 0), item.CreatedAt));
         }
         foreach (var source in sources.Values)
         {
             if (counts[source] < MistakeFrequency.AutomaticCardThreshold) continue;
             var text = DerivedText(source);
             var card = new CardEntry(source.Id, text.Front, text.Back, text.Context,
-                source.Version, false, source.CourseId, counts[source]);
+                source.Version, false, source.CourseId, counts[source], Source: "mistake");
             deck.Add((card, source.CreatedAt));
         }
 
@@ -131,8 +133,23 @@ internal static class CardEndpoints
     private static CardEntry WithSchedule(CardEntry card, Schedule? schedule) =>
         schedule is null ? card : card with { DueAt = schedule.DueAt, ReviewVersion = schedule.Version };
 
-    private static CardEntry Describe(Flashcard item, int occurrences) =>
-        new(item.Id, item.Front, item.Back, item.Context, item.Version, item.Archived, item.CourseId, occurrences);
+    private sealed record SavedCard(Flashcard Card, bool FromVocabulary, bool FromMistake);
+
+    private static IQueryable<SavedCard> SavedCards(LearningDb db, Guid? courseId, Guid? cardId = null) =>
+        db.Flashcards.AsNoTracking()
+            .Where(c => (courseId == null || c.CourseId == courseId) && (cardId == null || c.Id == cardId))
+            .Select(c => new SavedCard(c,
+                db.CardBatchItems.Any(i => i.CourseId == c.CourseId && i.CardId == c.Id),
+                db.LearnerErrors.Any(e => e.CourseId == c.CourseId && e.Id == c.Id)));
+
+    private static CardEntry Describe(SavedCard row, int occurrences)
+    {
+        var item = row.Card;
+        var topic = CardTopics.ForCard(item.Id);
+        var source = topic != null ? "topic" : row.FromVocabulary ? "vocabulary" : row.FromMistake ? "mistake" : "manual";
+        return new(item.Id, item.Front, item.Back, item.Context, item.Version, item.Archived, item.CourseId,
+            occurrences, Source: source, TopicId: topic?.Id, TopicTitleRu: topic?.TitleRu, TopicTitleEn: topic?.TitleEn);
+    }
 
     private static Task<IResult> Create(Guid courseId, CreateCard request, LearningDb db, CancellationToken ct) =>
         Save(courseId, request.Id, null, false, Normalize(request.Front, request.Back, request.Context), db, ct);
@@ -145,7 +162,8 @@ internal static class CardEndpoints
         CardText? text, LearningDb db, CancellationToken ct)
     {
         if (text is null) return InvalidText();
-        if (id == Guid.Empty || version < 1) return ApiError.ForStatus(400);
+        if (id == Guid.Empty || version < 1 || (version == null && CardTopics.ForCard(id) != null))
+            return ApiError.ForStatus(400);
         if (!await db.Courses.AnyAsync(c => c.Id == courseId, ct))
             return TypedResults.NotFound();
 
@@ -190,8 +208,9 @@ internal static class CardEndpoints
 
         await db.SaveChangesAsync(ct);
         var schedule = await Schedules(db, courseId).SingleOrDefaultAsync(s => s.CardId == id, ct);
+        var saved = await SavedCards(db, courseId, id).SingleAsync(ct);
         await transaction.CommitAsync(ct);
-        return TypedResults.Json(WithSchedule(Describe(card, frequency), schedule),
+        return TypedResults.Json(WithSchedule(Describe(saved, frequency), schedule),
             statusCode: version == null ? StatusCodes.Status201Created : StatusCodes.Status200OK);
     }
 

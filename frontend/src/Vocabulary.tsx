@@ -1,7 +1,8 @@
+import { allSources, CardFilters, CardTopics, includesCard, OriginLabel, type Filter, type Origin, type Topic } from './CardTopics'
 import { useEffect, useRef, useState } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Archive, ArchiveRestore, BookCopy, BookOpenText, History, Layers, Pencil, Plus, Search, SpellCheck, X } from 'lucide-react'
+import { Archive, ArchiveRestore, BookCopy, BookOpenText, Compass, History, Layers, Pencil, Plus, Search, SpellCheck, X } from 'lucide-react'
 import { request } from './api'
 import { Failure } from './shared'
 import { WordExamples } from './WordExamples'
@@ -12,7 +13,7 @@ import CardBatches from './CardBatches'
 import './vocabulary.css'
 
 export type Clip = { cards?: boolean; seed?: CardText & { id?: string }; mistakes?: boolean; term?: string; context?: string }
-type Entry = {
+type Entry = Origin & {
   id: string
   context: string
   reviewVersion?: number
@@ -64,7 +65,16 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
   const searchLabel = cards ? 'cardSearch' : mistakes ? 'mistakeSearch' : 'wordSearch'
   const Icon = cards ? Layers : mistakes ? SpellCheck : BookOpenText
   const path = 'courses/' + courseId + '/' + title
-  const batchPending = useIsMutating({ mutationKey: [path + '/batches'] }) > 0
+  const [choosing, setChoosing] = useState(false)
+  const [filter, setFilter] = useState<Filter>(allSources)
+  const [created, setCreated] = useState<number>()
+  const topicPath = path + '/topics'
+  const topics = useQuery({
+    queryKey: [topicPath], enabled: !!cards, gcTime: 0,
+    queryFn: ({ signal }) => request<Topic[]>(topicPath, 'GET', undefined, signal),
+  })
+  const starting = useIsMutating({ mutationKey: [topicPath] }) > 0
+  const batchPending = useIsMutating({ mutationKey: [path + '/batches'] }) > 0 || starting
   const [draft, setDraft] = useState<Entry | null>(() => clip.context || clip.seed ? blank(clip) : null)
   const [archived, setArchived] = useState(false)
   const [search, setSearch] = useState('')
@@ -79,7 +89,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
     if (sourceCard) setDraft(current => current?.version === 0 && current.id === sourceCard.id ? sourceCard : current)
   }, [sourceCard])
   const save = useMutation({
-    mutationFn: ({ id, version, archived, occurrences, courseId, dueAt, reviewVersion, ...text }: Entry) => version
+    mutationFn: ({ id, version, archived, occurrences, courseId, dueAt, reviewVersion, source, topicId, topicTitleRu, topicTitleEn, ...text }: Entry) => version
       ? request<Entry>(path + '/' + id, 'PUT', { version, archived, ...text })
       : request<Entry>(path, 'POST', { id, ...text }),
     async onSuccess(entry) {
@@ -88,6 +98,8 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
       void client.invalidateQueries({ queryKey: [path] })
       if (mistakes) void client.invalidateQueries({ queryKey: ['courses/' + courseId + '/cards'] })
       setSearch('')
+      if (!save.variables?.version) setFilter(allSources)
+      setCreated(undefined)
       setArchived(entry.archived)
       setDraft(null)
     },
@@ -108,7 +120,8 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
 
   const list = entries.data ?? []
   const query = search.trim().toLowerCase()
-  const matches = list.filter(e => e.archived === archived &&
+  const filtered = cards ? list.filter(e => includesCard(e, filter)) : list
+  const matches = filtered.filter(e => e.archived === archived &&
     ('front' in e ? [e.front] : values(e)).some(value => value.toLowerCase().includes(query)))
   if (mistakes || cards) matches.sort((a, b) => (b.occurrences ?? 0) - (a.occurrences ?? 0))
   const conflict = save.error?.message === 'conflict'
@@ -126,10 +139,16 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
       onCancel={event => { event.preventDefault(); if (!save.isPending && !batchPending) close() }}>
       <header>
         <Icon size={23} />
-        <h2 id="word-title">{batches ? t('batchTitle') : history ? t('cardHistory') : draft ? t(draft.version ? 'editWord' : createLabel) : t(title)}</h2>
+        <h2 id="word-title">{choosing ? t('startTopic') : batches ? t('batchTitle') : history ? t('cardHistory') : draft ? t(draft.version ? 'editWord' : createLabel) : t(title)}</h2>
         <button aria-label={t('close')} disabled={save.isPending || batchPending} onClick={close}><X size={20} /></button>
       </header>
-      {batches ? <CardBatches path={path} leave={() => setBatches(false)} />
+      {choosing ? <CardTopics path={path} topics={topics.data ?? []} leave={() => setChoosing(false)}
+        select={(topic, count) => {
+          setChoosing(false)
+          setCreated(count)
+          setFilter({ source: 'topic', topic })
+          setSearch('')
+        }} /> : batches ? <CardBatches path={path} leave={() => setBatches(false)} />
         : history ? <CardHistory current={history} path={path + '/' + history.id + '/history'}
         leave={() => setHistory(null)} select={text => {
           setDraft({ ...history, ...text })
@@ -161,15 +180,24 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
           <div className="word-tools">
             {[false, true].map(tab => (
               <button key={String(tab)} aria-pressed={archived === tab} disabled={save.isPending}
-                onClick={() => { setArchived(tab); setSearch(''); save.reset() }}>
-                {t(tab ? 'archiveTab' : cards ? 'activeCards' : mistakes ? 'mistakes' : 'wordsTab')} · {list.filter(e => e.archived === tab).length}
+                onClick={() => { setCreated(undefined); setArchived(tab); setSearch(''); save.reset() }}>
+                {t(tab ? 'archiveTab' : cards ? 'activeCards' : mistakes ? 'mistakes' : 'wordsTab')} · {filtered.filter(e => e.archived === tab).length}
               </button>
             ))}
             <button className="primary" disabled={save.isPending} onClick={() => { save.reset(); setDraft(blank({ mistakes, cards })) }}>
               <Plus size={18} />{t(createLabel)}
             </button>
           </div>
+          {cards && <CardFilters cards={list} catalog={topics.data} filter={filter} change={next => {
+            setFilter(next)
+            setCreated(undefined)
+            setSearch('')
+          }} />}
           {cards && !archived && <div className="deck-actions">
+            {!!topics.data?.length && <button className="practice-start" disabled={save.isPending}
+              onClick={() => { save.reset(); setChoosing(true) }}>
+              <Compass size={17} />{t('startTopic')}
+            </button>}
             <button className="practice-start" disabled={save.isPending}
               onClick={() => { save.reset(); setSearch(''); setBatches(true) }}>
               <BookCopy size={17} />{t('batchTitle')}
@@ -181,6 +209,10 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
               <Layers size={17} />{t('practiceCards')} · {matches.length}
             </button>}
           </div>}
+          {cards && !archived && created !== undefined && <p className="auto-hint" role="status">
+            {t(created ? 'topicAdded' : 'topicUnchanged', { n: created })}
+          </p>}
+          {cards && topics.isError && <Failure error={topics.error} retry={topics.refetch} />}
           {mistakes && !archived && <p className="auto-hint">{t('autoCounting')}</p>}
           <div className="word-search">
             <Search size={17} />
@@ -195,7 +227,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
           ? <button className="under" onClick={() => { setDraft(latest); save.reset() }}>{t('latestWord')}</button>
           : draft && entries.isError && <Failure error={entries.error} retry={entries.refetch} />}
       </div> : <Failure error={save.error} />)}
-      {practice || history || batches ? null : draft ? <footer>
+      {practice || history || batches || choosing ? null : draft ? <footer>
         <button disabled={save.isPending} onClick={() => { save.reset(); setDraft(null) }}>{t('cancel')}</button>
         <button className="primary" form="word-form"
           disabled={save.isPending || conflict || !valid}>{t('save')}</button>
@@ -205,7 +237,7 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
           {matches.map(entry => (
             <li key={entry.id}>
               <div>
-                {'front' in entry ? <h3>{entry.front}</h3> : 'original' in entry ? <>
+                {'front' in entry ? <><OriginLabel card={entry} /><h3>{entry.front}</h3></> : 'original' in entry ? <>
                   <p className="mistake-original"><del>{entry.original}</del></p>
                   <h3>{entry.correction}</h3>
                   {entry.explanation && <p>{entry.explanation}</p>}
@@ -243,8 +275,8 @@ export default function Vocabulary({ courseId, clip, close, makeCard }: {
             </li>
           ))}
         </ul> : <div className="word-empty">
-          <h3>{t(query ? 'noWords' : archived ? 'emptyArchive' : cards ? 'emptyCards' : mistakes ? 'emptyMistakes' : 'emptyVocabulary')}</h3>
-          {!archived && !query && <p>{t(cards ? 'cardsHint' : mistakes ? 'mistakesHint' : 'vocabularyHint')}</p>}
+          <h3>{t(query ? 'noWords' : filter.source !== 'all' ? 'emptySource' : archived ? 'emptyArchive' : cards ? 'emptyCards' : mistakes ? 'emptyMistakes' : 'emptyVocabulary')}</h3>
+          {!archived && !query && filter.source === 'all' && <p>{t(cards ? topics.data?.length ? 'readyTopics' : 'cardsHint' : mistakes ? 'mistakesHint' : 'vocabularyHint')}</p>}
         </div>}
     </dialog>
   )
